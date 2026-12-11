@@ -4,6 +4,27 @@ import { Keybinds, Rpc, Ui, type UiView } from '@openv/sdk-client';
 // Sandbox's `admin_menu` (Home) opens the panel; the server decides which sections the player sees.
 let view: UiView | null = null;
 
+// Page request name → RPC. Each config RPC already answers a Result; the server checks the payload and the node.
+const CONFIG_CALLS = new Map<string, (typeof CONTROL_PLANE_RPCS)[keyof typeof CONTROL_PLANE_RPCS]>([
+  ['configNamespaces', CONTROL_PLANE_RPCS.configNamespaces],
+  ['configRecord', CONTROL_PLANE_RPCS.configRecord],
+  ['configDraft', CONTROL_PLANE_RPCS.configDraft],
+  ['configPublish', CONTROL_PLANE_RPCS.configPublish],
+  ['configRollback', CONTROL_PLANE_RPCS.configRollback],
+  ['configDiscard', CONTROL_PLANE_RPCS.configDiscard],
+]);
+
+async function answer(name: string, payload: unknown): Promise<unknown> {
+  if (name === 'doctor') {
+    const report = await Rpc.call(CONTROL_PLANE_RPCS.doctor, null);
+    return report.ok ? { ok: true, value: report.data } : { ok: false, reason: report.error };
+  }
+  const def = CONFIG_CALLS.get(name);
+  if (!def) return null;
+  const result = await Rpc.call(def, payload as never);
+  return result.ok ? result.data : { ok: false, reason: result.error };
+}
+
 async function open(): Promise<void> {
   if (view) return view.close();
   const result = await Rpc.call(CONTROL_PLANE_RPCS.sections, null);
@@ -16,12 +37,7 @@ async function open(): Promise<void> {
     CONTROL_PLANE_VIEWS.panel,
     { sections, viewer },
     {
-      // The page only names a section's call; the server checks the node on every one.
-      onRequest: async (name) => {
-        if (name !== 'doctor') return null;
-        const report = await Rpc.call(CONTROL_PLANE_RPCS.doctor, null);
-        return report.ok ? { ok: true, value: report.data } : { ok: false, reason: report.error };
-      },
+      onRequest: answer,
       onClose: () => {
         view = null;
       },

@@ -1,15 +1,63 @@
 import { CONTROL_PLANE_RPCS, CONTROL_PLANE_SECTIONS, type ControlPlaneSection } from '@openv/contracts';
-import { Diagnostics, Permissions, Rpc } from '@openv/sdk-server';
+import { Config, Diagnostics, Permissions, Rpc } from '@openv/sdk-server';
+
+async function mayEditConfig(source: number): Promise<boolean> {
+  const editable = await Config.edit.namespaces(source);
+  return editable.ok && editable.value.length > 0;
+}
 
 // Every section is hidden unless the viewer holds its node; each section's RPC checks the node again (contracts).
 const results = [
   Rpc.register(CONTROL_PLANE_RPCS.sections, async (_input, ctx) => {
     const sections: ControlPlaneSection[] = [];
-    for (const [id, section] of Object.entries(CONTROL_PLANE_SECTIONS))
-      if (await Permissions.has(ctx.source, section.node)) sections.push(id as ControlPlaneSection);
+    for (const [id, section] of Object.entries(CONTROL_PLANE_SECTIONS)) {
+      const shown = section.node
+        ? await Permissions.has(ctx.source, section.node)
+        : await mayEditConfig(ctx.source);
+      if (shown) sections.push(id as ControlPlaneSection);
+    }
     return { sections, viewer: GetPlayerName(String(ctx.source)) ?? '' };
   }),
   Rpc.register(CONTROL_PLANE_RPCS.doctor, () => Diagnostics.doctor()),
+
+  // Config: the kernel acts with the player's own permissions on every call.
+  Rpc.register(CONTROL_PLANE_RPCS.configNamespaces, (_input, ctx) => Config.edit.namespaces(ctx.source)),
+  Rpc.register(CONTROL_PLANE_RPCS.configRecord, async ({ namespace, key }, ctx) => {
+    const state = await Config.edit.state(ctx.source, namespace, key);
+    if (!state.ok) return state;
+    const history = await Config.edit.history(ctx.source, namespace, key);
+    if (!history.ok) return history;
+    const diff =
+      state.value.draftVersion === null ? null : await Config.edit.diff(ctx.source, namespace, key);
+    if (diff && !diff.ok) return diff;
+    return {
+      ok: true as const,
+      value: {
+        ...state.value,
+        changes: diff ? diff.value : [],
+        history: history.value.map((r) => ({
+          version: r.version,
+          status: r.status,
+          author: r.author,
+          reason: r.reason,
+          createdAt: r.createdAt,
+          publishedAt: r.publishedAt,
+        })),
+      },
+    };
+  }),
+  Rpc.register(CONTROL_PLANE_RPCS.configDraft, ({ namespace, key, value }, ctx) =>
+    Config.edit.draft(ctx.source, namespace, key, value, ctx.correlationId),
+  ),
+  Rpc.register(CONTROL_PLANE_RPCS.configPublish, ({ namespace, key, reason }, ctx) =>
+    Config.edit.publish(ctx.source, namespace, key, reason, ctx.correlationId),
+  ),
+  Rpc.register(CONTROL_PLANE_RPCS.configRollback, ({ namespace, key, version, reason }, ctx) =>
+    Config.edit.rollback(ctx.source, namespace, key, version, reason, ctx.correlationId),
+  ),
+  Rpc.register(CONTROL_PLANE_RPCS.configDiscard, ({ namespace, key }, ctx) =>
+    Config.edit.discard(ctx.source, namespace, key, ctx.correlationId),
+  ),
 ];
 for (const result of results)
   if (!result.ok) console.error(`[openv-control-plane] could not register: ${result.reason}`);
