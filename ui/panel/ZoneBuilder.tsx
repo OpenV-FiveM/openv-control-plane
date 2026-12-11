@@ -10,6 +10,8 @@ interface Keys {
   place: string | null;
   undo: string | null;
   form: string | null;
+  fly: string | null;
+  height: string | null;
 }
 
 const SHAPE_NAMES: Record<BuilderShapeType, string> = {
@@ -54,8 +56,17 @@ const FIELDS: Record<BuilderShapeType, FieldSpec[]> = {
 
 const cap = (key: string | null, fallback: string) => (key ?? fallback).toUpperCase();
 
-function hints(type: BuilderShapeType | null, mode: Mode, keys: Keys) {
-  const list = [{ cap: cap(keys.place, 'E'), label: type === 'poly' ? 'Add point' : 'Move here' }];
+function hints(type: BuilderShapeType | null, mode: Mode, keys: Keys, flying: boolean) {
+  const list = [
+    ...(flying
+      ? [
+          { cap: 'WASD + Mouse', label: 'Fly' },
+          { cap: 'Q / Z', label: 'Up / down' },
+          { cap: 'Shift / Alt', label: 'Fast / slow' },
+        ]
+      : []),
+    { cap: cap(keys.place, 'E'), label: type === 'poly' ? 'Add point' : 'Move here' },
+  ];
   if (type === 'poly') list.push({ cap: cap(keys.undo, 'Backspace'), label: 'Remove point' });
   list.push({ cap: 'Arrows', label: type === 'poly' ? 'Nudge last point' : 'Nudge' });
   if (mode === 'height' && type !== 'sphere')
@@ -75,7 +86,10 @@ function hints(type: BuilderShapeType | null, mode: Mode, keys: Keys) {
   else if (type === 'cylinder') list.push({ cap: 'Scroll', label: 'Radius' });
   list.push(
     { cap: 'Ctrl', label: 'Fine' },
-    ...(type === 'sphere' ? [] : [{ cap: 'Z', label: mode === 'height' ? 'Shape mode' : 'Height mode' }]),
+    ...(type === 'sphere'
+      ? []
+      : [{ cap: cap(keys.height, 'H'), label: mode === 'height' ? 'Shape mode' : 'Height mode' }]),
+    { cap: cap(keys.fly, 'G'), label: flying ? 'Stop flying' : 'Fly' },
     { cap: cap(keys.form, 'Tab'), label: 'Back to the form' },
   );
   return list;
@@ -112,7 +126,8 @@ export function ZoneBuilder({
 }: ZoneBuilderProps) {
   const [world, setWorld] = useState(false);
   const [mode, setMode] = useState<Mode>('shape');
-  const [keys, setKeys] = useState<Keys>({ place: null, undo: null, form: null });
+  const [keys, setKeys] = useState<Keys>({ place: null, undo: null, form: null, fly: null, height: null });
+  const [flying, setFlying] = useState(false);
   const fromWorld = useRef<unknown>(undefined);
   const change = useRef(onChange);
   change.current = onChange;
@@ -124,8 +139,9 @@ export function ZoneBuilder({
         fromWorld.current = payload;
         change.current(payload);
       } else if (type === 'builder:mode') {
-        const m = payload as { world: boolean; mode: Mode; keys: Keys };
+        const m = payload as { world: boolean; mode: Mode; flying: boolean; keys: Keys };
         setWorld(m.world);
+        setFlying(m.flying);
         setMode(m.mode);
         setKeys(m.keys);
       }
@@ -248,7 +264,7 @@ export function ZoneBuilder({
       </aside>
       {world && (
         <div className="cp-builder__keys">
-          <KeyHints keys={hints(type, mode, keys)} />
+          <KeyHints keys={hints(type, mode, keys, flying)} />
         </div>
       )}
     </>

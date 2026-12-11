@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 import {
   aimDirection,
   cameraMove,
+  fly,
   convert,
   nudge,
   outline,
@@ -143,5 +144,25 @@ describe('placing', () => {
     const sphere = convert(box, 'sphere', { x: 0, y: 0, z: 0 });
     expect(sphere.type === 'sphere' && sphere.radius).toBe(10);
     expect(convert(null, 'poly', { x: 0, y: 0, z: 0 })).toEqual({ type: 'poly', points: [] });
+  });
+});
+
+describe('fly (Sandbox freecam)', () => {
+  const still = { lookX: 0, lookY: 0, right: 0, forward: 0, up: 0, fast: false, slow: false, frame: 1 / 60 };
+  const origin = { x: 0, y: 0, z: 0 };
+
+  it('moves one metre a frame at 60 fps along where it faces', () => {
+    const north = fly(origin, origin, { ...still, forward: 1 });
+    expect(north.pos.y).toBeCloseTo(1);
+    const west = fly(origin, { x: 0, y: 0, z: 90 }, { ...still, forward: 1 });
+    expect(west.pos.x).toBeCloseTo(-1);
+    expect(fly(origin, origin, { ...still, up: 1, fast: true }).pos.z).toBeCloseTo(10);
+    expect(fly(origin, origin, { ...still, right: 1, slow: true }).pos.x).toBeCloseTo(0.1);
+  });
+
+  it('looks with the mouse and never past straight up or down', () => {
+    const looked = fly(origin, { x: 88, y: 0, z: 0 }, { ...still, lookY: -1, lookX: 1 });
+    expect(looked.rot.x).toBe(90);
+    expect(looked.rot.z).toBe(-5);
   });
 });

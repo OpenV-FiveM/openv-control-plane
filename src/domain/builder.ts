@@ -260,3 +260,40 @@ export function aimDirection(pitch: number, heading: number): Vec3 {
   const flat = Math.abs(Math.cos(p));
   return { x: -Math.sin(h) * flat, y: Math.cos(h) * flat, z: Math.sin(p) };
 }
+
+/** Sandbox's freecam feel (`noclip/freecam.lua`, as Framework-V's `fv-admin/src/client/admin/noclip.ts` reads it). */
+export const FLY = { fov: 45, look: 5, speed: 1, fast: 10, slow: 0.1, easeMs: 1000 } as const;
+
+export interface FlyInput {
+  /** Mouse, as control normals (-1…1). */
+  lookX: number;
+  lookY: number;
+  /** WASD: right and forward (-1…1); Q/Z: up and down. */
+  right: number;
+  forward: number;
+  up: number;
+  fast: boolean;
+  slow: boolean;
+  /** Seconds since the last frame. */
+  frame: number;
+}
+
+/** One frame of the fly camera: look first, then move along where it now faces. */
+export function fly(pos: Vec3, rot: Vec3, input: FlyInput): { pos: Vec3; rot: Vec3 } {
+  const nextRot = {
+    x: Math.max(-90, Math.min(90, rot.x - input.lookY * FLY.look)),
+    y: 0,
+    z: (rot.z - input.lookX * FLY.look) % 360,
+  };
+  const speed = FLY.speed * (input.fast ? FLY.fast : input.slow ? FLY.slow : 1) * input.frame * 60;
+  const forward = aimDirection(nextRot.x, nextRot.z);
+  const right = cameraMove(1, 0, nextRot.z);
+  return {
+    rot: nextRot,
+    pos: {
+      x: pos.x + (forward.x * input.forward + right.x * input.right) * speed,
+      y: pos.y + (forward.y * input.forward + right.y * input.right) * speed,
+      z: pos.z + (forward.z * input.forward + input.up) * speed,
+    },
+  };
+}

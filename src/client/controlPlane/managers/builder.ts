@@ -2,8 +2,10 @@ import { CONTROL_PLANE_KEYBINDS, type SimpleZoneShape, type Vec3, type ZoneShape
 import { Keybinds, Ui, type UiView } from '@openv/sdk-client';
 import {
   BUILDER_SHAPES,
+  FLY,
   aimDirection,
   convert,
+  fly,
   nudge,
   outline,
   place,
@@ -17,7 +19,13 @@ import {
 
 // The zone builder's client half (docs/03 §B.4): draws the draft and the live zone, and while the staff member moves
 // in the world, turns Sandbox's zone creation keys into draft edits for the page. Only ever a draft: the server
-// re-validates it on save and publish.
+// re-validates it on save and publish. Flying moves a script camera only; the character stays where it stood.
+
+interface Flight {
+  cam: number;
+  pos: Vec3;
+  rot: Vec3;
+}
 
 interface Session {
   view: UiView;
@@ -26,6 +34,7 @@ interface Session {
   live: ZoneShape | null;
   mode: Mode;
   world: boolean;
+  flight: Flight | null;
   tick: number;
   changed: boolean;
   pushedAt: number;
@@ -43,7 +52,14 @@ const LIVE: [number, number, number] = [255, 255, 255];
 const CTRL = 36;
 const ALT = 19;
 const SHIFT = 21;
-const Z_KEY = 20;
+// Sandbox's freecam: mouse look, WASD, Q up and Z down; chat, pause and push-to-talk stay on.
+const LOOK_X = 1;
+const LOOK_Y = 2;
+const MOVE_X = 30;
+const MOVE_Y = 31;
+const FLY_UP = 44;
+const FLY_DOWN = 20;
+const KEEP = [245, 199, 200, 249];
 const SCROLL_DOWN = 81;
 const SCROLL_UP = 99;
 const ARROW_UP = 27;
@@ -56,10 +72,23 @@ function playerPosition(): Vec3 {
   return { x, y, z };
 }
 
+// Works whether the control is enabled or disabled (flying disables them all).
+const held = (control: number) => IsControlPressed(0, control) || IsDisabledControlPressed(0, control);
+const tapped = (control: number) =>
+  IsControlJustPressed(0, control) || IsDisabledControlJustPressed(0, control);
+
+function camera(): { pos: Vec3; rot: Vec3 } {
+  const f = session?.flight;
+  if (f) return { pos: f.pos, rot: f.rot };
+  const [rx = 0, , rz = 0] = GetGameplayCamRot(2);
+  const [x = 0, y = 0, z = 0] = GetGameplayCamCoord();
+  return { pos: { x, y, z }, rot: { x: rx, y: 0, z: rz } };
+}
+
 function aim(): Vec3 | null {
-  const [pitch = 0, , heading = 0] = GetGameplayCamRot(2);
-  const [cx = 0, cy = 0, cz = 0] = GetGameplayCamCoord();
-  const d = aimDirection(pitch, heading);
+  const { pos, rot } = camera();
+  const [cx, cy, cz] = [pos.x, pos.y, pos.z];
+  const d = aimDirection(rot.x, rot.z);
   const test = StartExpensiveSynchronousShapeTestLosProbe(
     cx,
     cy,
@@ -143,42 +172,85 @@ function pushMode(s: Session): void {
   s.view.push('builder:mode', {
     world: s.world,
     mode: s.mode,
+    flying: s.flight !== null,
     keys: {
       place: Keybinds.keyOf(CONTROL_PLANE_KEYBINDS.builderPlace),
       undo: Keybinds.keyOf(CONTROL_PLANE_KEYBINDS.builderUndo),
       form: Keybinds.keyOf(CONTROL_PLANE_KEYBINDS.builderForm),
+      fly: Keybinds.keyOf(CONTROL_PLANE_KEYBINDS.builderFly),
+      height: Keybinds.keyOf(CONTROL_PLANE_KEYBINDS.builderHeight),
     },
   });
+}
+
+function steer(f: Flight): void {
+  DisableAllControlActions(0);
+  for (const control of KEEP) EnableControlAction(0, control, true);
+  const next = fly(f.pos, f.rot, {
+    lookX: GetDisabledControlNormal(0, LOOK_X),
+    lookY: GetDisabledControlNormal(0, LOOK_Y),
+    right: GetDisabledControlNormal(0, MOVE_X),
+    forward: -GetDisabledControlNormal(0, MOVE_Y),
+    up: (held(FLY_UP) ? 1 : 0) - (held(FLY_DOWN) ? 1 : 0),
+    fast: held(SHIFT),
+    slow: held(ALT),
+    frame: GetFrameTime(),
+  });
+  f.pos = next.pos;
+  f.rot = next.rot;
+  SetCamCoord(f.cam, f.pos.x, f.pos.y, f.pos.z);
+  SetCamRot(f.cam, f.rot.x, 0, f.rot.z, 2);
+  SetFocusPosAndVel(f.pos.x, f.pos.y, f.pos.z, 0, 0, 0);
+  const interior = GetInteriorAtCoords(f.pos.x, f.pos.y, f.pos.z);
+  if (interior !== 0) LoadInterior(interior);
+}
+
+function takeOff(s: Session): void {
+  const { pos, rot } = camera();
+  const cam = CreateCamWithParams(
+    'DEFAULT_SCRIPTED_CAMERA',
+    pos.x,
+    pos.y,
+    pos.z,
+    rot.x,
+    0,
+    rot.z,
+    FLY.fov,
+    true,
+    2,
+  );
+  RenderScriptCams(true, true, FLY.easeMs, true, true);
+  s.flight = { cam, pos, rot };
+}
+
+function land(s: Session): void {
+  const f = s.flight;
+  if (!f) return;
+  RenderScriptCams(false, true, FLY.easeMs, true, true);
+  DestroyCam(f.cam, false);
+  ClearFocus();
+  s.flight = null;
 }
 
 function input(s: Session, shape: SimpleZoneShape, groundZ: number): void {
   BlockWeaponWheelThisFrame();
   for (const control of [CTRL, SCROLL_DOWN, SCROLL_UP, ARROW_UP]) DisableControlAction(0, control, true);
-  if (IsControlJustPressed(0, Z_KEY)) {
-    s.mode = s.mode === 'shape' ? 'height' : 'shape';
-    pushMode(s);
-  }
-  const mods = {
-    fine: IsDisabledControlPressed(0, CTRL),
-    alt: IsControlPressed(0, ALT),
-    shift: IsControlPressed(0, SHIFT),
-  };
+  const mods = { fine: held(CTRL), alt: held(ALT), shift: held(SHIFT) };
   let next = shape;
-  const up = IsDisabledControlJustPressed(0, SCROLL_UP);
-  if (up || IsDisabledControlJustPressed(0, SCROLL_DOWN))
-    next = scroll(next, up ? 1 : -1, mods, s.mode, groundZ);
-  const forward = (IsDisabledControlPressed(0, ARROW_UP) ? 1 : 0) - (IsControlPressed(0, ARROW_DOWN) ? 1 : 0);
-  const right = (IsControlPressed(0, ARROW_RIGHT) ? 1 : 0) - (IsControlPressed(0, ARROW_LEFT) ? 1 : 0);
-  if (forward || right) next = nudge(next, right, forward, GetGameplayCamRot(2)[2] ?? 0, mods.fine);
+  const up = tapped(SCROLL_UP);
+  if (up || tapped(SCROLL_DOWN)) next = scroll(next, up ? 1 : -1, mods, s.mode, groundZ);
+  const forward = (held(ARROW_UP) ? 1 : 0) - (held(ARROW_DOWN) ? 1 : 0);
+  const right = (held(ARROW_RIGHT) ? 1 : 0) - (held(ARROW_LEFT) ? 1 : 0);
+  if (forward || right) next = nudge(next, right, forward, camera().rot.z, mods.fine);
   if (next !== shape) setShape(s, next);
 }
 
 function frame(): void {
   const s = session;
   if (!s) return;
-  const at = playerPosition();
-  const draft = readShape(s.value);
-  const editable = simple(draft);
+  const at = s.flight?.pos ?? playerPosition();
+  if (s.world && s.flight) steer(s.flight);
+  const editable = simple(readShape(s.value));
   if (s.world && editable) input(s, editable, at.z);
   if (s.live) draw(outline(s.live, at.z), LIVE, false);
   const shown = readShape(s.value);
@@ -203,6 +275,7 @@ export function startBuilder(view: UiView, value: unknown, live: unknown): void 
     live: readShape(live),
     mode: 'shape',
     world: false,
+    flight: null,
     tick: setTick(frame),
     changed: false,
     pushedAt: 0,
@@ -224,10 +297,11 @@ export function builderWorld(world: boolean): void {
   pushMode(s);
 }
 
-/** A fresh shape of another type at the player's feet. */
+/** A fresh shape of another type at the player's feet, or where the flying camera looks. */
 export function convertShape(type: unknown): SimpleZoneShape | null {
   if (!session || !BUILDER_SHAPES.includes(type as BuilderShapeType)) return null;
-  const shape = convert(readShape(session.value), type as BuilderShapeType, playerPosition());
+  const at = (session.flight && aim()) || playerPosition();
+  const shape = convert(readShape(session.value), type as BuilderShapeType, at);
   setShape(session, shape);
   session.changed = false;
   return shape;
@@ -236,6 +310,7 @@ export function convertShape(type: unknown): SimpleZoneShape | null {
 export function stopBuilder(): void {
   if (!session) return;
   clearTick(session.tick);
+  land(session);
   if (session.world) session.view.suspend(false);
   session = null;
 }
@@ -264,6 +339,23 @@ const binds = [
     onKey((s, shape) => setShape(s, undo(shape))),
   ),
   Keybinds.add(CONTROL_PLANE_KEYBINDS.builderForm, () => builderWorld(false)),
+  Keybinds.add(CONTROL_PLANE_KEYBINDS.builderFly, () => {
+    const s = session;
+    if (!s?.world) return;
+    if (s.flight) land(s);
+    else takeOff(s);
+    pushMode(s);
+  }),
+  Keybinds.add(CONTROL_PLANE_KEYBINDS.builderHeight, () => {
+    const s = session;
+    if (!s?.world) return;
+    s.mode = s.mode === 'shape' ? 'height' : 'shape';
+    pushMode(s);
+  }),
 ];
 for (const bind of binds)
   if (!bind.ok) console.error(`[openv-control-plane] could not add a builder bind: ${bind.reason}`);
+
+on('onClientResourceStop', (resource: string) => {
+  if (resource === GetCurrentResourceName()) stopBuilder();
+});
