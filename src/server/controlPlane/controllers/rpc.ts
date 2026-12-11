@@ -105,6 +105,9 @@ const results = [
   Rpc.register(CONTROL_PLANE_RPCS.configPublish, ({ namespace, key, reason }, ctx) =>
     Config.edit.publish(ctx.source, namespace, key, reason, ctx.correlationId),
   ),
+  Rpc.register(CONTROL_PLANE_RPCS.configPublishSet, ({ records, reason }, ctx) =>
+    Config.edit.publishSet(ctx.source, records, reason, ctx.correlationId),
+  ),
   Rpc.register(CONTROL_PLANE_RPCS.configRollback, ({ namespace, key, version, reason }, ctx) =>
     Config.edit.rollback(ctx.source, namespace, key, version, reason, ctx.correlationId),
   ),

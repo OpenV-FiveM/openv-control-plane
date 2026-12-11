@@ -17,4 +17,17 @@ describe('Control Plane call inputs', () => {
     expect(parse({ accountId: 3, before: 120, stream: 'security_telemetry' })).toBe(true);
     expect(parse({ accountId: 3, before: null, stream: 'everything' })).toBe(false);
   });
+
+  it('takes a change set of 2 to 20 drafts with a reason', () => {
+    const parse = (n: number, reason = 'move the garage') =>
+      CONTROL_PLANE_RPCS.configPublishSet.input.safeParse({
+        records: Array.from({ length: n }, (_, i) => ({ namespace: 'spatial.zones', key: `zone_${i}` })),
+        reason,
+      }).success;
+    expect(parse(1)).toBe(false);
+    expect(parse(2)).toBe(true);
+    expect(parse(20)).toBe(true);
+    expect(parse(21)).toBe(false);
+    expect(parse(2, '   ')).toBe(false);
+  });
 });

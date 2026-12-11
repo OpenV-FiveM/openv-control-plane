@@ -16,6 +16,7 @@ import { SchemaForm, type PickerLists } from './SchemaForm.tsx';
 import { TaxSummary, treasuryName } from './TaxSummary.tsx';
 import { Builder } from './Builder.tsx';
 import { RoleForm, type AreaFormProps } from './RoleForm.tsx';
+import { PublishSet, draftsIn } from './PublishSet.tsx';
 
 // Areas with a form written for them; every other area gets the generic schema form.
 const FORMS = new Map<string, (props: AreaFormProps) => ReactNode>([['rbac.roles', RoleForm]]);
@@ -48,6 +49,7 @@ interface RecordView {
 /** Where the player is: every area, one area's entries, or one entry's settings. */
 type Place =
   | { level: 'areas' }
+  | { level: 'set' }
   | { level: 'entries'; namespace: string }
   | { level: 'edit'; namespace: string; key: string };
 type Tone = 'info' | 'warn' | 'error' | 'ok';
@@ -320,7 +322,7 @@ const placeOf = (namespaces: EditableNamespace[] | null, area: string | null): P
     ? { level: 'edit', namespace: n.namespace, key: n.keys[0]!.key }
     : { level: 'entries', namespace: n.namespace };
 };
-const areaOf = (p: Place) => (p.level === 'areas' ? null : p.namespace);
+const areaOf = (p: Place) => (p.level === 'areas' || p.level === 'set' ? null : p.namespace);
 
 export function Config({
   request,
@@ -346,7 +348,9 @@ export function Config({
   const [lists, setLists] = useState<PickerLists>({});
 
   const ns =
-    place.level === 'areas' ? null : (namespaces?.find((n) => n.namespace === place.namespace) ?? null);
+    place.level === 'areas' || place.level === 'set'
+      ? null
+      : (namespaces?.find((n) => n.namespace === place.namespace) ?? null);
   const key = place.level === 'edit' ? place.key : null;
   const field = useMemo(() => describe(ns?.jsonSchema), [ns]);
   const AreaForm = ns ? FORMS.get(ns.namespace) : undefined;
@@ -423,6 +427,7 @@ export function Config({
   const trail: { label: string; to: Place | null }[] = [
     { label: 'Config', to: place.level === 'areas' ? null : { level: 'areas' } },
   ];
+  if (place.level === 'set') trail.push({ label: 'Publish together', to: null });
   if (ns)
     trail.push({
       label: nameOf(ns),
@@ -461,12 +466,50 @@ export function Config({
       </main>
     );
 
+  const waiting = namespaces ? draftsIn(namespaces).length : 0;
+
+  if (place.level === 'set')
+    return (
+      <main className="cp__main cp__main--wide">
+        <header className="cp__header">
+          <div className="cp__title ov-display">Publish together</div>
+        </header>
+        <Crumbs trail={trail} go={go} />
+        {namespaces && (
+          <PublishSet
+            request={request}
+            namespaces={namespaces}
+            onOpen={(namespace, key) => {
+              const n = namespaces.find((x) => x.namespace === namespace);
+              go(n && single(n) ? placeOf([n], namespace) : { level: 'edit', namespace, key });
+            }}
+            onDone={async (text) => {
+              await reload();
+              enter({ level: 'areas' });
+              setMessage({ tone: 'ok', text });
+            }}
+          />
+        )}
+      </main>
+    );
+
   if (place.level !== 'edit')
     return (
       <main className="cp__main cp__main--wide">
         <header className="cp__header">
           <div className="cp__title ov-display">{ns ? nameOf(ns) : 'Config'}</div>
         </header>
+        {!ns && message?.tone === 'ok' && (
+          <div className="cp-config__status cp-config__status--ok">
+            <span>{message.text}</span>
+          </div>
+        )}
+        {!ns && waiting >= 2 && (
+          <div className="cp-config__status cp-config__status--info">
+            <span>{waiting} drafts are waiting. Changes that belong together can go live in one step.</span>
+            <Button onClick={() => go({ level: 'set' })}>Publish together</Button>
+          </div>
+        )}
         {trail.length > 1 && <Crumbs trail={trail} go={go} />}
         <div className="cp__summary">
           {ns

@@ -18,6 +18,7 @@ const CALLS = new Map<string, (typeof CONTROL_PLANE_RPCS)[keyof typeof CONTROL_P
   ['configRecord', CONTROL_PLANE_RPCS.configRecord],
   ['configDraft', CONTROL_PLANE_RPCS.configDraft],
   ['configPublish', CONTROL_PLANE_RPCS.configPublish],
+  ['configPublishSet', CONTROL_PLANE_RPCS.configPublishSet],
   ['configRollback', CONTROL_PLANE_RPCS.configRollback],
   ['configDiscard', CONTROL_PLANE_RPCS.configDiscard],
   ['roles', CONTROL_PLANE_RPCS.roles],
