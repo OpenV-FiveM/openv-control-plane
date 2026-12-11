@@ -24,6 +24,11 @@ jobs:
           repository: OpenV-FiveM/openv
           path: hub
 
+      # This resource's views are compiled into openv-ui's page and use its kit (@openv/ui-kit).
+      - name: Check out openv-ui
+        working-directory: hub
+        run: git submodule update --init "framework/resources/[ui]/openv-ui"
+
       - name: Check out this resource in place of its submodule
         uses: actions/checkout@v4
         with:
