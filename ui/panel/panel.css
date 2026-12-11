@@ -1,0 +1,190 @@
+.cp {
+  position: absolute;
+  inset: 5.625rem 7.5rem;
+  display: grid;
+  grid-template-columns: 15.625rem 1fr 26.25rem;
+  background: #111317;
+  border: var(--ov-hairline) solid var(--ov-line);
+  animation: cp-in var(--ov-slow) var(--ov-ease) both;
+}
+.cp__nav {
+  display: flex;
+  flex-direction: column;
+  padding: var(--ov-space-5) 0;
+  border-right: var(--ov-hairline) solid var(--ov-line);
+}
+.cp__brand {
+  padding: 0 var(--ov-space-4) var(--ov-space-5);
+  font-size: 2rem;
+}
+.cp__nav-item {
+  display: flex;
+  align-items: center;
+  gap: var(--ov-space-3);
+  padding: var(--ov-space-3) var(--ov-space-4);
+  background: none;
+  border: none;
+  color: var(--ov-text);
+  font-size: 1.375rem;
+  text-align: left;
+  cursor: pointer;
+}
+.cp__nav-item:hover {
+  background: var(--ov-surface-2);
+}
+.cp__nav-item--active,
+.cp__nav-item--active:hover {
+  background: var(--ov-inverse);
+  color: var(--ov-inverse-text);
+}
+.cp__viewer {
+  margin-top: auto;
+  padding: 0 var(--ov-space-4);
+  color: var(--ov-text-muted);
+  font-size: var(--ov-text-sm);
+  line-height: 1.4;
+}
+.cp__viewer strong {
+  color: var(--ov-text);
+  font-weight: 500;
+  font-size: var(--ov-text-md);
+}
+.cp__close {
+  position: absolute;
+  top: var(--ov-space-3);
+  right: var(--ov-space-3);
+  display: inline-flex;
+  padding: var(--ov-space-1);
+  background: none;
+  border: none;
+  color: var(--ov-text-muted);
+  cursor: pointer;
+}
+.cp__close:hover {
+  color: var(--ov-text);
+}
+.cp__main {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ov-space-3);
+  min-width: 0;
+  padding: var(--ov-space-5);
+  overflow: hidden;
+}
+.cp__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.cp__title {
+  display: flex;
+  align-items: baseline;
+  gap: var(--ov-space-3);
+  font-size: 2.25rem;
+}
+.cp__title-sub {
+  color: var(--ov-text-muted);
+  font-size: 1.5rem;
+}
+.cp__summary {
+  color: var(--ov-text-muted);
+  font-size: var(--ov-text-sm);
+}
+.cp__error {
+  color: var(--ov-danger);
+  font-size: var(--ov-text-md);
+}
+.cp-table {
+  display: flex;
+  flex-direction: column;
+  overflow-y: auto;
+}
+.cp-table__head,
+.cp-table__row {
+  display: grid;
+  grid-template-columns: 5rem 8rem 1fr;
+  gap: var(--ov-space-3);
+  align-items: center;
+  padding: var(--ov-space-3) var(--ov-space-3);
+}
+.cp-table__head {
+  color: var(--ov-text-muted);
+  font-size: var(--ov-text-xs);
+}
+.cp-table__row {
+  background: none;
+  border: none;
+  border-bottom: var(--ov-hairline) solid var(--ov-line);
+  border-left: var(--ov-stripe) solid transparent;
+  color: var(--ov-text);
+  font: inherit;
+  font-size: var(--ov-text-md);
+  text-align: left;
+  cursor: pointer;
+}
+.cp-table__row:hover {
+  background: var(--ov-surface-2);
+}
+.cp-table__row--active {
+  background: var(--ov-surface-2);
+  border-left-color: var(--ov-inverse);
+}
+.cp-table__muted {
+  color: var(--ov-text-muted);
+}
+.cp-status {
+  justify-self: start;
+  padding: 0.0625rem var(--ov-space-2);
+  border: var(--ov-hairline) solid currentColor;
+  font-size: var(--ov-text-xs);
+}
+.cp-status--pass {
+  color: var(--ov-success);
+}
+.cp-status--warn {
+  color: var(--ov-warn);
+}
+.cp-status--fail {
+  color: var(--ov-danger);
+}
+.cp__detail {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ov-space-3);
+  padding: var(--ov-space-5);
+  border-left: var(--ov-hairline) solid var(--ov-line);
+  overflow-y: auto;
+}
+.cp__detail-title {
+  font-size: 1.75rem;
+  overflow-wrap: anywhere;
+}
+.cp__detail-meta {
+  display: flex;
+  align-items: center;
+  gap: var(--ov-space-2);
+  color: var(--ov-text-muted);
+  font-size: var(--ov-text-sm);
+}
+.cp__detail-text {
+  margin: 0;
+  color: var(--ov-text);
+  font-size: var(--ov-text-md);
+  line-height: 1.5;
+}
+.cp__fix {
+  padding: var(--ov-space-3) var(--ov-space-4);
+  background: var(--ov-surface-2);
+  border-left: var(--ov-stripe) solid var(--ov-warn);
+}
+.cp__fix-label {
+  margin-bottom: var(--ov-space-2);
+  color: var(--ov-warn);
+  font-size: var(--ov-text-md);
+}
+@keyframes cp-in {
+  from {
+    opacity: 0;
+    transform: translateY(0.5rem);
+  }
+}

@@ -1,0 +1,21 @@
+{
+  "name": "openv-control-plane",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "typecheck": "tsc -p src/client && tsc -p src/server && tsc -p ui"
+  },
+  "dependencies": {
+    "@openv/contracts": "workspace:*",
+    "@openv/sdk-client": "workspace:*",
+    "@openv/sdk-server": "workspace:*",
+    "@openv/shared": "workspace:*",
+    "lucide-react": "^1.89.0",
+    "react": "^19.3.1",
+    "zod": "^4.1.12"
+  },
+  "devDependencies": {
+    "@openv/tooling": "workspace:*",
+    "@types/react": "^19.3.3"
+  }
+}
