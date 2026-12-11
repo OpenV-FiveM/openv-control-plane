@@ -1,5 +1,5 @@
 import { CONTROL_PLANE_RPCS, CONTROL_PLANE_SECTIONS, type ControlPlaneSection } from '@openv/contracts';
-import { Config, Diagnostics, Permissions, Rpc } from '@openv/sdk-server';
+import { Characters, Config, Diagnostics, Permissions, Rpc, Sessions } from '@openv/sdk-server';
 
 async function mayEditConfig(source: number): Promise<boolean> {
   const editable = await Config.edit.namespaces(source);
@@ -19,6 +19,14 @@ const results = [
     return { sections, viewer: GetPlayerName(String(ctx.source)) ?? '' };
   }),
   Rpc.register(CONTROL_PLANE_RPCS.doctor, () => Diagnostics.doctor()),
+  Rpc.register(CONTROL_PLANE_RPCS.sessions, () => {
+    const playing = new Map(Characters.online().map((o) => [o.source, o.character]));
+    return Sessions.list().map((s) => {
+      const c = playing.get(s.source);
+      const character = c ? { id: c.id, stateId: c.stateId, name: `${c.firstName} ${c.lastName}` } : null;
+      return Object.assign(s, { character });
+    });
+  }),
 
   // Config: the kernel acts with the player's own permissions on every call.
   Rpc.register(CONTROL_PLANE_RPCS.configNamespaces, (_input, ctx) => Config.edit.namespaces(ctx.source)),

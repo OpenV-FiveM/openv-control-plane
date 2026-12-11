@@ -669,3 +669,27 @@
   left: 50%;
   transform: translateX(-50%);
 }
+
+/* Players */
+.cp-table__head.cp-table--players,
+.cp-table__row.cp-table--players {
+  grid-template-columns: 3rem 1fr 1fr 6rem;
+}
+.cp-facts {
+  display: grid;
+  grid-template-columns: 8rem 1fr;
+  gap: var(--ov-space-2) var(--ov-space-3);
+  margin: 0;
+  font-size: var(--ov-text-md);
+}
+.cp-facts dt {
+  color: var(--ov-text-muted);
+}
+.cp-facts dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.cp-facts__code {
+  font-family: ui-monospace, Consolas, monospace;
+  font-size: var(--ov-text-sm);
+}

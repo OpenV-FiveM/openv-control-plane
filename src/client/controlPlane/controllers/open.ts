@@ -36,6 +36,10 @@ function builder(name: string, payload: unknown): unknown {
 
 async function answer(name: string, payload: unknown): Promise<unknown> {
   if (name.startsWith('builder')) return builder(name, payload);
+  if (name === 'sessions') {
+    const rows = await Rpc.call(CONTROL_PLANE_RPCS.sessions, null);
+    return rows.ok ? { ok: true, value: rows.data } : { ok: false, reason: rows.error };
+  }
   if (name === 'doctor') {
     const report = await Rpc.call(CONTROL_PLANE_RPCS.doctor, null);
     return report.ok ? { ok: true, value: report.data } : { ok: false, reason: report.error };
