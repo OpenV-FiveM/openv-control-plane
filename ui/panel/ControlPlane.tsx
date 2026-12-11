@@ -1,10 +1,11 @@
 import type { ControlPlaneSection, EditableNamespace } from '@openv/contracts';
 import { CONTROL_PLANE_SECTIONS, KERNEL_CONFIG_NAMESPACES } from '@openv/contracts';
 import type { ModuleViewProps } from '@openv/ui-kit';
-import { Activity, ShieldCheck, SlidersHorizontal, Users, X } from 'lucide-react';
+import { Activity, ScrollText, ShieldCheck, SlidersHorizontal, Users, X } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
 import { Config } from './Config.tsx';
 import { Doctor } from './Doctor.tsx';
+import { Logs } from './Logs.tsx';
 import { Players } from './Players.tsx';
 import { Roles } from './Roles.tsx';
 import './panel.css';
@@ -14,7 +15,13 @@ export interface PanelProps {
   viewer: string;
 }
 
-const ICONS = { doctor: Activity, players: Users, roles: ShieldCheck, config: SlidersHorizontal } as const;
+const ICONS = {
+  doctor: Activity,
+  players: Users,
+  logs: ScrollText,
+  roles: ShieldCheck,
+  config: SlidersHorizontal,
+} as const;
 type Answer<T> = { ok: true; value: T } | { ok: false; reason: string; message?: string };
 
 /** The Control Plane shell (docs/03 §B.5): only the sections the server said this player may see. */
@@ -91,6 +98,7 @@ export function ControlPlane({ props, request, onMessage, close }: ModuleViewPro
         </button>
       )}
       {section === 'doctor' && <Doctor request={request} />}
+      {section === 'logs' && <Logs request={request} />}
       {section === 'players' && <Players request={request} canManage={props.sections.includes('roles')} />}
       {section === 'roles' && (
         <Roles

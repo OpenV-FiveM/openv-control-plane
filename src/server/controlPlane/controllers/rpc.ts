@@ -40,6 +40,7 @@ const results = [
   Rpc.register(CONTROL_PLANE_RPCS.characters, ({ accountId }) => Characters.ofAccount(accountId)),
 
   Rpc.register(CONTROL_PLANE_RPCS.treasuries, (_input, ctx) => Ledger.treasuries(ctx.source)),
+  Rpc.register(CONTROL_PLANE_RPCS.events, (query, ctx) => Telemetry.search(ctx.source, query)),
   Rpc.register(CONTROL_PLANE_RPCS.activity, (query, ctx) => Telemetry.ofAccount(ctx.source, query)),
 
   // Roles: the kernel acts with the player's own permissions, as with the role / perm console commands.

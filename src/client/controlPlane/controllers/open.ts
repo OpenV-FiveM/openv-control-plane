@@ -23,6 +23,7 @@ const CALLS = new Map<string, (typeof CONTROL_PLANE_RPCS)[keyof typeof CONTROL_P
   ['roles', CONTROL_PLANE_RPCS.roles],
   ['characters', CONTROL_PLANE_RPCS.characters],
   ['activity', CONTROL_PLANE_RPCS.activity],
+  ['events', CONTROL_PLANE_RPCS.events],
   ['treasuries', CONTROL_PLANE_RPCS.treasuries],
   ['access', CONTROL_PLANE_RPCS.access],
   ['permCheck', CONTROL_PLANE_RPCS.permCheck],
