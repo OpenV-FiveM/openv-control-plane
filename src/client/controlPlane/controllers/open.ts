@@ -21,6 +21,8 @@ const CALLS = new Map<string, (typeof CONTROL_PLANE_RPCS)[keyof typeof CONTROL_P
   ['configRollback', CONTROL_PLANE_RPCS.configRollback],
   ['configDiscard', CONTROL_PLANE_RPCS.configDiscard],
   ['roles', CONTROL_PLANE_RPCS.roles],
+  ['characters', CONTROL_PLANE_RPCS.characters],
+  ['activity', CONTROL_PLANE_RPCS.activity],
   ['access', CONTROL_PLANE_RPCS.access],
   ['permCheck', CONTROL_PLANE_RPCS.permCheck],
   ['roleSet', CONTROL_PLANE_RPCS.roleSet],

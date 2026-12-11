@@ -1,5 +1,5 @@
 import { CONTROL_PLANE_RPCS, CONTROL_PLANE_SECTIONS, type ControlPlaneSection } from '@openv/contracts';
-import { Characters, Config, Diagnostics, Permissions, Rpc, Sessions } from '@openv/sdk-server';
+import { Characters, Config, Diagnostics, Permissions, Rpc, Sessions, Telemetry } from '@openv/sdk-server';
 
 async function mayEditConfig(source: number): Promise<boolean> {
   const editable = await Config.edit.namespaces(source);
@@ -27,6 +27,10 @@ const results = [
       return Object.assign(s, { character });
     });
   }),
+
+  Rpc.register(CONTROL_PLANE_RPCS.characters, ({ accountId }) => Characters.ofAccount(accountId)),
+
+  Rpc.register(CONTROL_PLANE_RPCS.activity, (query, ctx) => Telemetry.ofAccount(ctx.source, query)),
 
   // Roles: the kernel acts with the player's own permissions, as with the role / perm console commands.
   Rpc.register(CONTROL_PLANE_RPCS.roles, (_input, ctx) => Permissions.edit.roles(ctx.source)),

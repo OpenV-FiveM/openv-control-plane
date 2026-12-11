@@ -1,11 +1,15 @@
 import type { ConfigChange, EditableNamespace } from '@openv/contracts';
 import { Button, type ModuleViewProps } from '@openv/ui-kit';
 import { ChevronRight, Plus, Search } from 'lucide-react';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import type { BuilderKind } from '../../src/domain/builder.ts';
 import { blank, describe, labelOf } from '../../src/domain/schemaForm.ts';
 import { SchemaForm } from './SchemaForm.tsx';
 import { Builder } from './Builder.tsx';
+import { RoleForm, type AreaFormProps } from './RoleForm.tsx';
+
+// Areas with a form written for them; every other area gets the generic schema form.
+const FORMS = new Map<string, (props: AreaFormProps) => ReactNode>([['rbac.roles', RoleForm]]);
 
 type Answer<T> = { ok: true; value: T } | { ok: false; reason: string; message?: string };
 type Request = ModuleViewProps['request'];
@@ -300,6 +304,12 @@ export function Config({
     place.level === 'areas' ? null : (namespaces?.find((n) => n.namespace === place.namespace) ?? null);
   const key = place.level === 'edit' ? place.key : null;
   const field = useMemo(() => describe(ns?.jsonSchema), [ns]);
+  const AreaForm = ns ? FORMS.get(ns.namespace) : undefined;
+  const changed = (next: unknown) => {
+    setValue(next);
+    setDirty(true);
+    setMessage(null);
+  };
 
   const loadRecord = useCallback(async () => {
     if (!ns || !key) return setRecord(null);
@@ -495,17 +505,16 @@ export function Config({
         {!record && <div className="cp__summary">Loading…</div>}
         {record && (
           <div className="cp-config__form">
-            <SchemaForm
-              field={field}
-              value={value}
-              base={record.live}
-              raw={raw}
-              onChange={(next) => {
-                setValue(next);
-                setDirty(true);
-                setMessage(null);
-              }}
-            />
+            {AreaForm && !raw && place.level === 'edit' ? (
+              <AreaForm
+                recordKey={place.key}
+                keys={ns?.keys.map((k) => k.key) ?? []}
+                value={value}
+                onChange={changed}
+              />
+            ) : (
+              <SchemaForm field={field} value={value} base={record.live} raw={raw} onChange={changed} />
+            )}
           </div>
         )}
         {record && (

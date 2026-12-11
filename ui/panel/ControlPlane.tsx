@@ -1,5 +1,5 @@
 import type { ControlPlaneSection, EditableNamespace } from '@openv/contracts';
-import { CONTROL_PLANE_SECTIONS } from '@openv/contracts';
+import { CONTROL_PLANE_SECTIONS, KERNEL_CONFIG_NAMESPACES } from '@openv/contracts';
 import type { ModuleViewProps } from '@openv/ui-kit';
 import { Activity, ShieldCheck, SlidersHorizontal, Users, X } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
@@ -34,7 +34,7 @@ export function ControlPlane({ props, request, onMessage, close }: ModuleViewPro
   }, [request]);
 
   useEffect(() => {
-    if (section === 'config' && !namespaces) void reload();
+    if ((section === 'config' || section === 'roles') && !namespaces) void reload();
   }, [section, namespaces, reload]);
 
   return (
@@ -91,8 +91,21 @@ export function ControlPlane({ props, request, onMessage, close }: ModuleViewPro
         </button>
       )}
       {section === 'doctor' && <Doctor request={request} />}
-      {section === 'players' && <Players request={request} />}
-      {section === 'roles' && <Roles request={request} />}
+      {section === 'players' && <Players request={request} canManage={props.sections.includes('roles')} />}
+      {section === 'roles' && (
+        <Roles
+          request={request}
+          onEditRoles={
+            props.sections.includes('config') &&
+            namespaces?.some((n) => n.namespace === KERNEL_CONFIG_NAMESPACES.roles)
+              ? () => {
+                  setSection('config');
+                  setArea(KERNEL_CONFIG_NAMESPACES.roles);
+                }
+              : null
+          }
+        />
+      )}
       {section === 'config' && (
         <Config
           request={request}
