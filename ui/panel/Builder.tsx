@@ -25,7 +25,7 @@ const SHAPE_NAMES: Record<BuilderShapeType, string> = {
   box: 'Box',
   sphere: 'Sphere',
   cylinder: 'Cylinder',
-  poly: 'Polygon',
+  poly: 'Outline (any shape)',
 };
 
 interface FieldSpec {
@@ -34,29 +34,29 @@ interface FieldSpec {
   optional?: boolean;
 }
 const CENTRE3: FieldSpec[] = [
-  { path: ['center', 'x'], label: 'Centre X' },
-  { path: ['center', 'y'], label: 'Centre Y' },
-  { path: ['center', 'z'], label: 'Centre Z' },
+  { path: ['center', 'x'], label: 'Centre east–west' },
+  { path: ['center', 'y'], label: 'Centre north–south' },
+  { path: ['center', 'z'], label: 'Centre height' },
 ];
 const BAND: FieldSpec[] = [
-  { path: ['minZ'], label: 'Bottom (Z)', optional: true },
-  { path: ['maxZ'], label: 'Top (Z)', optional: true },
+  { path: ['minZ'], label: 'Bottom height', optional: true },
+  { path: ['maxZ'], label: 'Top height', optional: true },
 ];
 const FIELDS: Record<BuilderShapeType, FieldSpec[]> = {
   box: [
     ...CENTRE3,
     { path: ['length'], label: 'Length (along the heading)' },
     { path: ['width'], label: 'Width' },
-    { path: ['heading'], label: 'Heading (degrees)' },
+    { path: ['heading'], label: 'Facing (degrees)' },
     ...BAND,
   ],
   sphere: [...CENTRE3, { path: ['radius'], label: 'Radius' }],
   cylinder: [
-    { path: ['center', 'x'], label: 'Centre X' },
-    { path: ['center', 'y'], label: 'Centre Y' },
+    { path: ['center', 'x'], label: 'Centre east–west' },
+    { path: ['center', 'y'], label: 'Centre north–south' },
     { path: ['radius'], label: 'Radius' },
-    { path: ['minZ'], label: 'Bottom (Z)' },
-    { path: ['maxZ'], label: 'Top (Z)' },
+    { path: ['minZ'], label: 'Bottom height' },
+    { path: ['maxZ'], label: 'Top height' },
   ],
   poly: BAND,
 };
@@ -122,7 +122,7 @@ const POINT_FIELDS = [
   { key: 'x', label: 'X' },
   { key: 'y', label: 'Y' },
   { key: 'z', label: 'Z' },
-  { key: 'heading', label: 'Heading (degrees)' },
+  { key: 'heading', label: 'Facing (degrees)' },
 ] as const;
 
 export interface BuilderProps {

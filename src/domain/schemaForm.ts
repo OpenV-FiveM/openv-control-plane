@@ -1,7 +1,9 @@
 // Forms are generated from each namespace's JSON Schema (docs/03 §B.2), not hand-built. This reads the subset that
 // zod/mini's toJSONSchema writes; anything else is edited as raw JSON.
 
-export type Field =
+import type { ConfigFieldInfo } from '@openv/contracts';
+
+type Shape =
   | { kind: 'object'; fields: { name: string; required: boolean; field: Field }[] }
   | { kind: 'record'; value: Field }
   | { kind: 'array'; item: Field; min?: number; max?: number }
@@ -11,6 +13,8 @@ export type Field =
   | { kind: 'nullable'; inner: Field }
   | { kind: 'literal'; value: string | number | boolean | null }
   | { kind: 'json' };
+/** A schema node as the form draws it, with the plain words its schema carries (`fieldInfo`). */
+export type Field = Shape & { info?: ConfigFieldInfo };
 
 type Node = Record<string, unknown>;
 const isNode = (v: unknown): v is Node => typeof v === 'object' && v !== null && !Array.isArray(v);
@@ -29,7 +33,28 @@ function isNullNode(v: unknown): boolean {
   return isNode(v) && v['type'] === 'null';
 }
 
+function infoOf(schema: Node): ConfigFieldInfo | undefined {
+  if (typeof schema['title'] !== 'string') return undefined;
+  const info: ConfigFieldInfo = { title: schema['title'] };
+  if (typeof schema['description'] === 'string') info.description = schema['description'];
+  if (isNode(schema['options'])) info.options = schema['options'] as Record<string, string>;
+  if (typeof schema['unit'] === 'string') info.unit = schema['unit'] as ConfigFieldInfo['unit'];
+  if (typeof schema['picker'] === 'string') info.picker = schema['picker'] as ConfigFieldInfo['picker'];
+  if (schema['inWorld'] === true) info.inWorld = true;
+  if (typeof schema['empty'] === 'string') info.empty = schema['empty'];
+  return info;
+}
+
 export function describe(schema: unknown): Field {
+  const shape = shapeOf(schema);
+  const info = isNode(schema) ? infoOf(schema) : undefined;
+  if (info) return { ...shape, info };
+  // A nullable field carries its words on the inner schema; lift them so the row is named.
+  if (shape.kind === 'nullable' && shape.inner.info) return { ...shape, info: shape.inner.info };
+  return shape;
+}
+
+function shapeOf(schema: unknown): Field {
   if (!isNode(schema)) return { kind: 'json' };
   if ('const' in schema) {
     const c = schema['const'];
@@ -171,4 +196,89 @@ export function labelOf(name: string): string {
     .trim()
     .toLowerCase();
   return words ? words[0]!.toUpperCase() + words.slice(1) : name;
+}
+
+/** The field at `path` (list indexes and map keys step into items and values). */
+export function fieldAt(field: Field, path: Path): Field | undefined {
+  let at: Field | undefined = field;
+  for (const step of path) {
+    if (!at) return undefined;
+    if (at.kind === 'nullable') at = at.inner;
+    if (at.kind === 'object') at = at.fields.find((f) => f.name === step)?.field;
+    else if (at.kind === 'record') at = at.value;
+    else if (at.kind === 'array') at = at.item;
+    else return undefined;
+  }
+  return at;
+}
+
+/** A field's name for staff: its title, else its schema name in words. */
+export const titleOf = (field: Field | undefined, name: string) => field?.info?.title ?? labelOf(name);
+
+/** A dotted change path in words, e.g. `rolePriority.admin` → "Priority by role › admin". */
+export function pathTitle(root: Field, path: string): string {
+  if (!path) return 'Whole value';
+  const steps = path.split('.');
+  return steps
+    .map((step, i) => {
+      if (/^\d+$/.test(step)) return `#${Number(step) + 1}`;
+      const parent = fieldAt(root, steps.slice(0, i));
+      const inner = parent?.kind === 'nullable' ? parent.inner : parent;
+      if (inner?.kind === 'record') return step;
+      return titleOf(fieldAt(root, steps.slice(0, i + 1)), step);
+    })
+    .join(' › ');
+}
+
+const unwrap = (field: Field | undefined) => (field?.kind === 'nullable' ? field.inner : field);
+
+/** Cents as dollars: 1250 → "12.50", 1200 → "12". */
+export const dollars = (cents: number) =>
+  cents % 100 === 0 ? String(cents / 100) : (cents / 100).toFixed(2);
+/** Basis points as a percent: 500 → "5", 250 → "2.5". */
+export const percent = (bps: number) => String(bps / 100);
+
+/** What staff type, as the stored value: dollars → cents, percent → basis points. Text that isn't a number is kept. */
+export function storedFrom(field: Field, text: string): number | string {
+  const n = numberFrom(text.replace(/[$,%\s]/g, ''));
+  if (typeof n !== 'number') return text;
+  const unit = unwrap(field)?.info?.unit ?? field.info?.unit;
+  if (unit === 'money') return Math.round(n * 100);
+  if (unit === 'percent') return Math.round(n * 100);
+  return n;
+}
+
+/** A stored number as staff type it. */
+export function typedFrom(field: Field, value: unknown): string {
+  if (typeof value !== 'number') return value === undefined || value === null ? '' : String(value);
+  const unit = field.info?.unit;
+  if (unit === 'money') return dollars(value);
+  if (unit === 'percent') return percent(value);
+  return String(value);
+}
+
+/** Any value in words: choice labels, units, On/Off, and what "empty" means for the field. */
+export function shownValue(field: Field | undefined, value: unknown): string {
+  const info = field?.info ?? unwrap(field)?.info;
+  if (value === undefined || value === null) return info?.empty ?? 'Not set';
+  if (typeof value === 'boolean') return value ? 'On' : 'Off';
+  if (typeof value === 'string') return info?.options?.[value] ?? value;
+  if (typeof value === 'number') {
+    switch (info?.unit) {
+      case 'money':
+        return `$${Number(dollars(value)).toLocaleString('en-US', { maximumFractionDigits: 2 })}`;
+      case 'percent':
+        return `${percent(value)}%`;
+      case 'minutes':
+        return value === 1 ? '1 minute' : `${value} minutes`;
+      case 'metres':
+        return `${value} m`;
+      case 'degrees':
+        return `${value}°`;
+      default:
+        return String(value);
+    }
+  }
+  if (info?.inWorld) return 'Drawn in the world';
+  return JSON.stringify(value);
 }

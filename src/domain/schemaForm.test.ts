@@ -1,6 +1,19 @@
 import { describe as suite, expect, it } from 'vitest';
 import { z } from 'zod/mini';
-import { blank, describe, getAt, labelOf, numberFrom, setAt } from './schemaForm.ts';
+import { queueRulesSchema, taxRulePayloadSchema, zoneDefinitionSchema } from '@openv/contracts';
+import {
+  blank,
+  describe,
+  fieldAt,
+  getAt,
+  labelOf,
+  numberFrom,
+  pathTitle,
+  setAt,
+  shownValue,
+  storedFrom,
+  typedFrom,
+} from './schemaForm.ts';
 
 const schemaOf = (s: z.ZodMiniType) => z.toJSONSchema(s, { unrepresentable: 'any' });
 
@@ -98,5 +111,39 @@ suite('labelOf', () => {
     expect(labelOf('max_per_day')).toBe('Max per day');
     expect(labelOf('rate')).toBe('Rate');
     expect(labelOf('vatID')).toBe('Vat id');
+  });
+});
+
+suite('plain words', () => {
+  const tax = describe(z.toJSONSchema(taxRulePayloadSchema, { unrepresentable: 'any' }));
+  const rate = fieldAt(tax, ['rateBps'])!;
+  const max = fieldAt(tax, ['maxTax'])!;
+  const category = fieldAt(tax, ['category'])!;
+
+  it('reads titles, choices and units from fieldInfo', () => {
+    expect(rate.info?.title).toBe('Tax rate');
+    expect(shownValue(category, 'payroll.wage')).toBe('Wages');
+    expect(shownValue(fieldAt(tax, ['payerType']), undefined)).toBe('Anyone');
+    expect(pathTitle(tax, 'rateBps')).toBe('Tax rate');
+  });
+
+  it('types percent and dollars, stores basis points and cents', () => {
+    expect(shownValue(rate, 550)).toBe('5.5%');
+    expect(typedFrom(rate, 550)).toBe('5.5');
+    expect(storedFrom(rate, '5.5%')).toBe(550);
+    expect(storedFrom(max, '$1,250.50')).toBe(125050);
+    expect(shownValue(max, 125050)).toBe('$1,250.5');
+    expect(typedFrom(max, 1200)).toBe('12');
+    expect(storedFrom(max, 'lots')).toBe('lots');
+  });
+
+  it('names nullable and map fields', () => {
+    const zone = describe(z.toJSONSchema(zoneDefinitionSchema, { unrepresentable: 'any' }));
+    expect(fieldAt(zone, ['bucket'])?.info?.title).toBe('World instance');
+    expect(shownValue(fieldAt(zone, ['bucket']), null)).toBe('Every instance');
+    expect(fieldAt(zone, ['shape'])?.info?.inWorld).toBe(true);
+    const queue = describe(z.toJSONSchema(queueRulesSchema, { unrepresentable: 'any' }));
+    expect(pathTitle(queue, 'rolePriority.admin')).toBe('Priority by role › admin');
+    expect(shownValue(fieldAt(queue, ['holdMinutes']), 3)).toBe('3 minutes');
   });
 });

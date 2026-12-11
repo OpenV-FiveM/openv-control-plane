@@ -3,8 +3,17 @@ import { Button, type ModuleViewProps } from '@openv/ui-kit';
 import { ChevronRight, Plus, Search } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import type { BuilderKind } from '../../src/domain/builder.ts';
-import { blank, describe, labelOf } from '../../src/domain/schemaForm.ts';
-import { SchemaForm } from './SchemaForm.tsx';
+import {
+  blank,
+  describe,
+  fieldAt,
+  labelOf,
+  pathTitle,
+  shownValue,
+  type Field,
+} from '../../src/domain/schemaForm.ts';
+import { SchemaForm, type PickerLists } from './SchemaForm.tsx';
+import { TaxSummary, treasuryName } from './TaxSummary.tsx';
 import { Builder } from './Builder.tsx';
 import { RoleForm, type AreaFormProps } from './RoleForm.tsx';
 
@@ -45,17 +54,52 @@ type Tone = 'info' | 'warn' | 'error' | 'ok';
 
 const KEY_PATTERN = /^[a-z0-9][a-z0-9_-]{0,63}$/;
 const utc = (ms: number) => `${new Date(ms).toISOString().slice(0, 16).replace('T', ' ')} UTC`;
-const show = (v: unknown) => (v === undefined ? 'not set' : JSON.stringify(v));
-const pathLabel = (path: string) =>
-  path
-    ? path
-        .split('.')
-        .map((p) => (/^\d+$/.test(p) ? `#${Number(p) + 1}` : labelOf(p)))
-        .join(' › ')
-    : 'Whole value';
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
-const failure = (a: Answer<unknown>) =>
-  a.ok ? '' : a.message ? `${a.reason.replaceAll('_', ' ')}: ${a.message}` : a.reason.replaceAll('_', ' ');
+const FAILURES: Record<string, string> = {
+  invalid_payload: 'Some values aren’t allowed',
+  rejected: 'This can’t be saved',
+  too_large: 'This is too big to save',
+  invalid_key: 'That name can’t be used: lowercase letters, digits, _ and - only',
+  no_draft: 'There is no draft to publish',
+  not_found: 'That version doesn’t exist any more',
+  unchanged: 'Nothing has changed',
+  reason_required: 'Write a reason first',
+  forbidden: 'You can’t change this',
+  conflict: 'Someone else changed this at the same time. Reopen it and try again',
+  unknown_namespace: 'This settings area no longer exists',
+  db_unavailable: 'The database is down, so nothing was saved',
+  db_timeout_unknown: 'The database was too slow to answer. Reopen this to see whether it saved',
+  db_error: 'The database refused the change',
+  no_answer: 'The game didn’t answer',
+};
+/** Server messages name schema fields (`rateBps: too big`); swap in their plain names. */
+const plainMessage = (message: string, field: Field | null) =>
+  field?.kind === 'object'
+    ? field.fields.reduce(
+        (text, f) => (f.field.info ? text.replaceAll(f.name, f.field.info.title) : text),
+        message,
+      )
+    : message;
+const failure = (a: Answer<unknown>, field: Field | null = null) =>
+  a.ok
+    ? ''
+    : `${FAILURES[a.reason] ?? a.reason.replaceAll('_', ' ')}${a.message ? `: ${plainMessage(a.message, field)}` : ''}.`;
+/** Who made a change, in words. */
+const authorName = (principal: string) => {
+  if (principal === 'system:console') return 'the server console';
+  const [kind, id] = principal.split(':');
+  return kind === 'account' ? `account ${id}` : principal;
+};
+/** Pickers a form needs (`fieldInfo({ picker })`). */
+const pickersIn = (field: Field | undefined, found = new Set<string>()): Set<string> => {
+  if (!field) return found;
+  if (field.info?.picker) found.add(field.info.picker);
+  if (field.kind === 'object') for (const f of field.fields) pickersIn(f.field, found);
+  if (field.kind === 'record') pickersIn(field.value, found);
+  if (field.kind === 'array') pickersIn(field.item, found);
+  if (field.kind === 'nullable') pickersIn(field.inner, found);
+  return found;
+};
 const nameOf = (ns: EditableNamespace) => ns.info?.label ?? ns.namespace;
 // One built-in entry (a settings area) opens straight away; areas of named entries (zones) always list them.
 const single = (ns: EditableNamespace) => ns.keys.length === 1 && ns.keys[0]!.hasDefault;
@@ -170,7 +214,7 @@ function Entries({ ns, open }: { ns: EditableNamespace; open: (key: string) => v
           >
             <input
               className="ov-control"
-              placeholder="Name for the new entry, e.g. fuel_tax"
+              placeholder="A short name, e.g. fuel_tax"
               value={name}
               onChange={(e) => setName(e.target.value.toLowerCase())}
             />
@@ -179,14 +223,14 @@ function Entries({ ns, open }: { ns: EditableNamespace; open: (key: string) => v
             </Button>
             <Button onClick={() => setAdding(false)}>Cancel</Button>
             {name && !KEY_PATTERN.test(name) && (
-              <span className="cp-form__hint">Lowercase letters, digits, _ and - only.</span>
+              <span className="cp-form__hint">Use lowercase letters, numbers, _ and - (no spaces).</span>
             )}
             {taken && <span className="cp-form__hint">That entry exists already.</span>}
           </form>
         ) : (
           <button type="button" className="cp-menu__item cp-menu__item--add" onClick={() => setAdding(true)}>
             <Plus size="1.25rem" />
-            <span className="cp-menu__label">Add a new entry</span>
+            <span className="cp-menu__label">Add new</span>
           </button>
         )}
       </section>
@@ -217,7 +261,7 @@ function History({
             {h.status === 'published' && <span className="cp-chip cp-chip--ok">live</span>}
           </div>
           <div className="cp__detail-meta">
-            {h.author} · {utc(h.publishedAt ?? h.createdAt)}
+            By {authorName(h.author)} · {utc(h.publishedAt ?? h.createdAt)}
           </div>
           {h.reason && <div className="cp-config__reason">“{h.reason}”</div>}
           {h.status === 'superseded' &&
@@ -299,12 +343,31 @@ export function Config({
   const [message, setMessage] = useState<{ tone: Tone; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const [building, setBuilding] = useState(false);
+  const [lists, setLists] = useState<PickerLists>({});
 
   const ns =
     place.level === 'areas' ? null : (namespaces?.find((n) => n.namespace === place.namespace) ?? null);
   const key = place.level === 'edit' ? place.key : null;
   const field = useMemo(() => describe(ns?.jsonSchema), [ns]);
   const AreaForm = ns ? FORMS.get(ns.namespace) : undefined;
+
+  useEffect(() => {
+    const wanted = pickersIn(field);
+    const load = async () => {
+      const next: PickerLists = {};
+      if (wanted.has('treasury')) {
+        const t = await ask<{ id: number; owner: string }[]>(request, 'treasuries');
+        if (t.ok)
+          next.treasury = t.value.map((a) => ({ value: String(a.id), label: treasuryName(a.owner, a.id) }));
+      }
+      if (wanted.has('role')) {
+        const r = await ask<{ name: string; label: string }[]>(request, 'roles');
+        if (r.ok) next.role = r.value.map((x) => ({ value: x.name, label: x.label || labelOf(x.name) }));
+      }
+      setLists(next);
+    };
+    void load();
+  }, [field, request]);
   const changed = (next: unknown) => {
     setValue(next);
     setDirty(true);
@@ -314,7 +377,7 @@ export function Config({
   const loadRecord = useCallback(async () => {
     if (!ns || !key) return setRecord(null);
     const answer = await ask<RecordView>(request, 'configRecord', { namespace: ns.namespace, key });
-    if (!answer.ok) return setMessage({ tone: 'error', text: failure(answer) });
+    if (!answer.ok) return setMessage({ tone: 'error', text: failure(answer, field) });
     setRecord(answer.value);
     setValue(answer.value.draft ?? answer.value.live ?? blank(field));
     setDirty(false);
@@ -350,7 +413,7 @@ export function Config({
     setBusy(true);
     const answer = await ask<unknown>(request, name, { namespace: ns.namespace, key, ...payload });
     setBusy(false);
-    if (!answer.ok) return setMessage({ tone: 'error', text: failure(answer) });
+    if (!answer.ok) return setMessage({ tone: 'error', text: failure(answer, field) });
     setMessage({ tone: 'ok', text: done });
     if (name === 'configPublish') setReason('');
     if (name === 'configDraft') setTab('review');
@@ -485,7 +548,7 @@ export function Config({
                 <Button onClick={() => build(true)}>Edit in world</Button>
               )}
               <Button variant={raw ? 'selected' : 'default'} onClick={() => setRaw(!raw)}>
-                {raw ? 'Back to form' : 'Edit as JSON'}
+                {raw ? 'Back to the form' : 'Advanced: JSON'}
               </Button>
             </div>
           )}
@@ -513,7 +576,19 @@ export function Config({
                 onChange={changed}
               />
             ) : (
-              <SchemaForm field={field} value={value} base={record.live} raw={raw} onChange={changed} />
+              <>
+                {ns?.namespace === 'economy.taxRules' && !raw && (
+                  <TaxSummary field={field} value={value} lists={lists} />
+                )}
+                <SchemaForm
+                  field={field}
+                  value={value}
+                  base={record.live}
+                  raw={raw}
+                  lists={lists}
+                  onChange={changed}
+                />
+              </>
             )}
           </div>
         )}
@@ -573,10 +648,14 @@ export function Config({
                 {changes.length === 0 && <div className="cp__summary">Nothing.</div>}
                 {changes.map((c) => (
                   <div key={c.path} className="cp-config__change">
-                    <span className="cp-config__path">{pathLabel(c.path)}</span>
-                    <span className="cp-config__before">{show(c.before)}</span>
+                    <span className="cp-config__path">{pathTitle(field, c.path)}</span>
+                    <span className="cp-config__before">
+                      {shownValue(fieldAt(field, c.path ? c.path.split('.') : []), c.before)}
+                    </span>
                     <span className="cp-config__arrow">→</span>
-                    <span className="cp-config__after">{show(c.after)}</span>
+                    <span className="cp-config__after">
+                      {shownValue(fieldAt(field, c.path ? c.path.split('.') : []), c.after)}
+                    </span>
                   </div>
                 ))}
               </div>

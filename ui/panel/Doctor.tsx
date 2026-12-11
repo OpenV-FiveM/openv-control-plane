@@ -1,12 +1,25 @@
-import type { DoctorCheck, DoctorReport } from '@openv/contracts';
+import { DOCTOR_AREA_LABELS, DOCTOR_CHECK_INFO, type DoctorCheck, type DoctorReport } from '@openv/contracts';
 import { Button, type ModuleViewProps } from '@openv/ui-kit';
 import { useCallback, useEffect, useState } from 'react';
 
 type Answer = { ok: true; value: DoctorReport } | { ok: false; reason: string };
 const ORDER = { FAIL: 0, WARN: 1, PASS: 2 } as const;
 
+const STATUS_WORDS = { PASS: 'Good', WARN: 'Check', FAIL: 'Problem' } as const;
+const OVERALL = { PASS: 'all good', WARN: 'worth a look', FAIL: 'needs fixing' } as const;
+
 function Status({ status }: { status: DoctorCheck['status'] }) {
-  return <span className={`cp-status cp-status--${status.toLowerCase()}`}>{status}</span>;
+  return <span className={`cp-status cp-status--${status.toLowerCase()}`}>{STATUS_WORDS[status]}</span>;
+}
+
+const areaName = (area: string) => DOCTOR_AREA_LABELS[area] ?? area;
+function checkInfo(c: DoctorCheck) {
+  if (c.id.startsWith('migrations.'))
+    return {
+      title: `Database updates for ${c.id.slice('migrations.'.length)}`,
+      about: 'The resource’s database tables are up to date.',
+    };
+  return DOCTOR_CHECK_INFO[c.id] ?? { title: c.id, about: '' };
 }
 
 /** The `doctor` console command as a screen: every check, problems first, with its fix. */
@@ -44,7 +57,7 @@ export function Doctor({ request }: Pick<ModuleViewProps, 'request'>) {
         <header className="cp__header">
           <div className="cp__title ov-display">
             Doctor
-            {report && <span className="cp__title-sub">{report.status}</span>}
+            {report && <span className="cp__title-sub">{OVERALL[report.status]}</span>}
           </div>
           <Button onClick={() => void run()} disabled={busy}>
             {busy ? 'Running…' : 'Run again'}
@@ -52,7 +65,8 @@ export function Doctor({ request }: Pick<ModuleViewProps, 'request'>) {
         </header>
         {report && (
           <div className="cp__summary">
-            {counts.PASS} passed · {counts.WARN} warnings · {counts.FAIL} failed · run at{' '}
+            {counts.PASS} good · {counts.WARN} to check · {counts.FAIL}{' '}
+            {counts.FAIL === 1 ? 'problem' : 'problems'} · checked at{' '}
             {new Date(report.generatedAt).toLocaleTimeString()}
           </div>
         )}
@@ -61,7 +75,7 @@ export function Doctor({ request }: Pick<ModuleViewProps, 'request'>) {
           <div className="cp-table__head ov-display">
             <span>Status</span>
             <span>Area</span>
-            <span>Check</span>
+            <span>What</span>
           </div>
           {checks.map((c) => (
             <button
@@ -71,8 +85,8 @@ export function Doctor({ request }: Pick<ModuleViewProps, 'request'>) {
               onClick={() => setSelected(c.id)}
             >
               <Status status={c.status} />
-              <span className="cp-table__muted">{c.area}</span>
-              <span>{c.message}</span>
+              <span className="cp-table__muted">{areaName(c.area)}</span>
+              <span>{checkInfo(c).title}</span>
             </button>
           ))}
         </div>
@@ -80,10 +94,12 @@ export function Doctor({ request }: Pick<ModuleViewProps, 'request'>) {
       <aside className="cp__detail">
         {current ? (
           <>
-            <div className="cp__detail-title ov-display">{current.id}</div>
+            <div className="cp__detail-title ov-display">{checkInfo(current).title}</div>
             <div className="cp__detail-meta">
-              <Status status={current.status} /> {current.area}
+              <Status status={current.status} /> {areaName(current.area)}
             </div>
+            {checkInfo(current).about && <p className="cp__detail-text">{checkInfo(current).about}</p>}
+            <div className="cp__detail-meta">What the server found</div>
             <p className="cp__detail-text">{current.message}</p>
             {current.fix && (
               <div className="cp__fix">

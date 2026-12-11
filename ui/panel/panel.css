@@ -1028,3 +1028,20 @@
 .cp-activity__fact {
   display: contents;
 }
+.cp-form__help {
+  color: var(--ov-text-muted);
+  font-size: var(--ov-text-sm);
+  margin-bottom: var(--ov-space-1);
+}
+.cp-form__unit {
+  font-size: var(--ov-text-sm);
+  color: var(--ov-text-muted);
+}
+.cp-summary-line {
+  padding: var(--ov-space-3);
+  margin-bottom: var(--ov-space-3);
+  border-left: var(--ov-stripe) solid var(--ov-inverse);
+  background: var(--ov-surface-2);
+  font-size: var(--ov-text-md);
+  line-height: 1.5;
+}
