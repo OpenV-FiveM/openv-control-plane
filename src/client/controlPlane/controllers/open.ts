@@ -1,4 +1,9 @@
-import { CONTROL_PLANE_KEYBINDS, CONTROL_PLANE_RPCS, CONTROL_PLANE_VIEWS } from '@openv/contracts';
+import {
+  CONTROL_PLANE_KEYBINDS,
+  CONTROL_PLANE_RPCS,
+  CONTROL_PLANE_VIEWS,
+  REALTIME_RPCS,
+} from '@openv/contracts';
 import { Keybinds, Rpc, Ui, type UiView } from '@openv/sdk-client';
 import {
   builderWorld,
@@ -54,6 +59,10 @@ async function answer(name: string, payload: unknown): Promise<unknown> {
   if (name === 'sessions') {
     const rows = await Rpc.call(CONTROL_PLANE_RPCS.sessions, null);
     return rows.ok ? { ok: true, value: rows.data } : { ok: false, reason: rows.error };
+  }
+  if (name === 'realtimeTicket') {
+    const ticket = await Rpc.call(REALTIME_RPCS.ticket, null);
+    return ticket.ok ? ticket.data : { ok: false, reason: ticket.error };
   }
   if (name === 'doctor') {
     const report = await Rpc.call(CONTROL_PLANE_RPCS.doctor, null);
