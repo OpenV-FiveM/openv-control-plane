@@ -1,6 +1,13 @@
 import { CONTROL_PLANE_KEYBINDS, CONTROL_PLANE_RPCS, CONTROL_PLANE_VIEWS } from '@openv/contracts';
 import { Keybinds, Rpc, Ui, type UiView } from '@openv/sdk-client';
-import { builderWorld, convertShape, startBuilder, stopBuilder, updateBuilder } from '../managers/builder.ts';
+import {
+  builderWorld,
+  convertShape,
+  pointHere,
+  startBuilder,
+  stopBuilder,
+  updateBuilder,
+} from '../managers/builder.ts';
 
 // Sandbox's `admin_menu` (Home) opens the panel; the server decides which sections the player sees.
 let view: UiView | null = null;
@@ -17,11 +24,12 @@ const CONFIG_CALLS = new Map<string, (typeof CONTROL_PLANE_RPCS)[keyof typeof CO
 
 // The zone builder: the page's own draft, drawn and edited in the world; nothing here reaches the server.
 function builder(name: string, payload: unknown): unknown {
-  const p = (payload ?? {}) as { value?: unknown; live?: unknown; type?: unknown };
-  if (name === 'builderStart' && view) startBuilder(view, p.value, p.live);
+  const p = (payload ?? {}) as { kind?: unknown; value?: unknown; live?: unknown; type?: unknown };
+  if (name === 'builderStart' && view) startBuilder(view, p.kind, p.value, p.live);
   else if (name === 'builderUpdate') updateBuilder(p.value);
   else if (name === 'builderWorld') builderWorld(true);
   else if (name === 'builderConvert') return convertShape(p.type);
+  else if (name === 'builderHere') return pointHere();
   else if (name === 'builderStop') stopBuilder();
   return true;
 }

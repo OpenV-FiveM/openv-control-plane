@@ -9,16 +9,23 @@ import {
   nudge,
   outline,
   place,
+  pointNudge,
+  pointOutline,
+  pointPlace,
+  pointScroll,
+  readPoint,
   readShape,
   scroll,
   undo,
+  type BuilderKind,
   type BuilderShapeType,
   type Mode,
   type Outline,
+  type Point,
 } from '../../../domain/builder.ts';
 
-// The zone builder's client half (docs/03 §B.4): draws the draft and the live zone, and while the staff member moves
-// in the world, turns Sandbox's zone creation keys into draft edits for the page. Only ever a draft: the server
+// The builders' client half (docs/03 §B.4): draws the draft and what is live (a zone, or a point with its heading),
+// and while the staff member moves in the world, turns Sandbox's zone creation keys into draft edits for the page. Only ever a draft: the server
 // re-validates it on save and publish. Flying moves a script camera only; the character stays where it stood.
 
 interface Flight {
@@ -29,9 +36,10 @@ interface Flight {
 
 interface Session {
   view: UiView;
-  /** The whole zone record being edited; its `shape` is what the keys change. */
+  kind: BuilderKind;
+  /** The whole record being edited: a zone's `shape`, or a point's `x y z heading`, is what the keys change. */
   value: Record<string, unknown>;
-  live: ZoneShape | null;
+  live: unknown;
   mode: Mode;
   world: boolean;
   flight: Flight | null;
@@ -168,6 +176,34 @@ function setShape(s: Session, shape: SimpleZoneShape): void {
   s.changed = true;
 }
 
+function setPoint(s: Session, point: Point): void {
+  s.value = { ...s.value, ...point };
+  s.changed = true;
+}
+
+function pointInput(s: Session, point: Point): void {
+  BlockWeaponWheelThisFrame();
+  for (const control of [CTRL, SCROLL_DOWN, SCROLL_UP, ARROW_UP]) DisableControlAction(0, control, true);
+  const mods = { fine: held(CTRL), alt: held(ALT), shift: held(SHIFT) };
+  let next = point;
+  const up = tapped(SCROLL_UP);
+  if (up || tapped(SCROLL_DOWN)) next = pointScroll(next, up ? 1 : -1, mods);
+  const forward = (held(ARROW_UP) ? 1 : 0) - (held(ARROW_DOWN) ? 1 : 0);
+  const right = (held(ARROW_RIGHT) ? 1 : 0) - (held(ARROW_LEFT) ? 1 : 0);
+  if (forward || right) next = pointNudge(next, right, forward, camera().rot.z, mods.fine);
+  if (next !== point) setPoint(s, next);
+}
+
+function drawRecord(s: Session, record: unknown, rgb: readonly number[], walls: boolean, refZ: number): void {
+  if (s.kind === 'point') {
+    const point = readPoint(record);
+    if (point) draw(pointOutline(point), rgb, walls);
+    return;
+  }
+  const shape = readShape(record);
+  if (shape) draw(outline(shape, refZ), rgb, walls);
+}
+
 function pushMode(s: Session): void {
   s.view.push('builder:mode', {
     world: s.world,
@@ -250,11 +286,15 @@ function frame(): void {
   if (!s) return;
   const at = s.flight?.pos ?? playerPosition();
   if (s.world && s.flight) steer(s.flight);
-  const editable = simple(readShape(s.value));
-  if (s.world && editable) input(s, editable, at.z);
-  if (s.live) draw(outline(s.live, at.z), LIVE, false);
-  const shown = readShape(s.value);
-  if (shown) draw(outline(shown, at.z), s.mode === 'height' ? HEIGHT : DRAFT, true);
+  if (s.world && s.kind === 'zone') {
+    const editable = simple(readShape(s.value));
+    if (editable) input(s, editable, at.z);
+  } else if (s.world) {
+    const point = readPoint(s.value);
+    if (point) pointInput(s, point);
+  }
+  drawRecord(s, s.live, LIVE, false, at.z);
+  drawRecord(s, s.value, s.mode === 'height' ? HEIGHT : DRAFT, true, at.z);
   if (s.world) {
     const hit = aim();
     if (hit) sphere(hit, 0.15, LIVE, 200);
@@ -267,12 +307,13 @@ function frame(): void {
   }
 }
 
-export function startBuilder(view: UiView, value: unknown, live: unknown): void {
+export function startBuilder(view: UiView, kind: unknown, value: unknown, live: unknown): void {
   stopBuilder();
   session = {
     view,
+    kind: kind === 'point' ? 'point' : 'zone',
     value: value && typeof value === 'object' ? { ...(value as Record<string, unknown>) } : {},
-    live: readShape(live),
+    live,
     mode: 'shape',
     world: false,
     flight: null,
@@ -307,6 +348,17 @@ export function convertShape(type: unknown): SimpleZoneShape | null {
   return shape;
 }
 
+/** A point where the character stands, facing the way it faces. */
+export function pointHere(): Point | null {
+  if (!session || session.kind !== 'point') return null;
+  const at = playerPosition();
+  const point = pointPlace({ ...at, heading: 0 }, at);
+  point.heading = Math.round(GetEntityHeading(PlayerPedId()) * 1000) / 1000;
+  setPoint(session, point);
+  session.changed = false;
+  return point;
+}
+
 export function stopBuilder(): void {
   if (!session) return;
   clearTick(session.tick);
@@ -318,7 +370,7 @@ export function stopBuilder(): void {
 function onKey(act: (s: Session, shape: SimpleZoneShape) => void): () => void {
   return () => {
     const s = session;
-    if (!s?.world) return;
+    if (!s?.world || s.kind !== 'zone') return;
     const shape = simple(readShape(s.value));
     if (!shape) return void Ui.notify({ type: 'error', message: 'Pick a shape in the form first' });
     act(s, shape);
@@ -326,14 +378,17 @@ function onKey(act: (s: Session, shape: SimpleZoneShape) => void): () => void {
 }
 
 const binds = [
-  Keybinds.add(
-    CONTROL_PLANE_KEYBINDS.builderPlace,
-    onKey((s, shape) => {
-      const hit = aim();
-      if (!hit) return void Ui.notify({ type: 'error', message: 'Aim at the ground or a wall' });
-      setShape(s, place(shape, hit));
-    }),
-  ),
+  Keybinds.add(CONTROL_PLANE_KEYBINDS.builderPlace, () => {
+    const s = session;
+    if (!s?.world) return;
+    const hit = aim();
+    if (!hit) return void Ui.notify({ type: 'error', message: 'Aim at the ground or a wall' });
+    if (s.kind === 'point') {
+      const point = readPoint(s.value) ?? { x: 0, y: 0, z: 0, heading: 0 };
+      return setPoint(s, pointPlace(point, hit));
+    }
+    onKey((current, shape) => setShape(current, place(shape, hit)))();
+  }),
   Keybinds.add(
     CONTROL_PLANE_KEYBINDS.builderUndo,
     onKey((s, shape) => setShape(s, undo(shape))),
@@ -348,7 +403,7 @@ const binds = [
   }),
   Keybinds.add(CONTROL_PLANE_KEYBINDS.builderHeight, () => {
     const s = session;
-    if (!s?.world) return;
+    if (!s?.world || s.kind !== 'zone') return;
     s.mode = s.mode === 'shape' ? 'height' : 'shape';
     pushMode(s);
   }),

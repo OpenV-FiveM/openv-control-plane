@@ -2,15 +2,19 @@ import type { ConfigChange, EditableNamespace } from '@openv/contracts';
 import { Button, type ModuleViewProps } from '@openv/ui-kit';
 import { ChevronRight, Plus, Search } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import type { BuilderKind } from '../../src/domain/builder.ts';
 import { blank, describe, labelOf } from '../../src/domain/schemaForm.ts';
 import { SchemaForm } from './SchemaForm.tsx';
-import { ZoneBuilder } from './ZoneBuilder.tsx';
+import { Builder } from './Builder.tsx';
 
 type Answer<T> = { ok: true; value: T } | { ok: false; reason: string; message?: string };
 type Request = ModuleViewProps['request'];
 
-/** Namespaces whose entries can be drawn in the world (docs/03 §B.4). */
-const BUILDERS = new Set(['spatial.zones']);
+/** Namespaces whose entries can be drawn in the world (docs/03 §B.4), and as what. */
+const BUILDERS = new Map<string, BuilderKind>([
+  ['spatial.zones', 'zone'],
+  ['characters.spawnPoints', 'point'],
+]);
 
 interface HistoryEntry {
   version: number;
@@ -438,7 +442,8 @@ export function Config({
 
   if (building && record)
     return (
-      <ZoneBuilder
+      <Builder
+        kind={BUILDERS.get(ns?.namespace ?? '') ?? 'zone'}
         request={request}
         onMessage={onMessage}
         value={value}

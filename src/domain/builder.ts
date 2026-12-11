@@ -297,3 +297,53 @@ export function fly(pos: Vec3, rot: Vec3, input: FlyInput): { pos: Vec3; rot: Ve
     },
   };
 }
+
+/** What a namespace's entries are drawn as: a zone shape, or a single point with a heading (a spawn point). */
+export type BuilderKind = 'zone' | 'point';
+
+export interface Point {
+  x: number;
+  y: number;
+  z: number;
+  heading: number;
+}
+
+const pointSchema = z.object({ x: z.number(), y: z.number(), z: z.number(), heading: z.number() });
+
+/** The point fields of a record (`x`, `y`, `z`, `heading` at its top level), or null. */
+export function readPoint(record: unknown): Point | null {
+  const parsed = pointSchema.safeParse(record);
+  return parsed.success
+    ? { x: parsed.data.x, y: parsed.data.y, z: parsed.data.z, heading: parsed.data.heading }
+    : null;
+}
+
+/** Scroll turns the heading; Alt + Scroll raises or lowers it (the box steps). */
+export function pointScroll(p: Point, dir: 1 | -1, mods: Mods): Point {
+  if (mods.alt) return { ...p, z: round(p.z + step('size', mods.fine) * dir) };
+  return { ...p, heading: wrap(p.heading + step('turn', mods.fine) * dir) };
+}
+
+export function pointNudge(p: Point, right: number, forward: number, heading: number, fine: boolean): Point {
+  const d = step('move', fine);
+  const m = cameraMove(right * d, forward * d, heading);
+  return { ...p, x: round(p.x + m.x), y: round(p.y + m.y) };
+}
+
+export function pointPlace(p: Point, at: Vec3): Point {
+  return { ...p, x: round(at.x), y: round(at.y), z: round(at.z) };
+}
+
+/** A small ball on the spot, a post above it and an arrow the way it faces. */
+export function pointOutline(p: Point): Outline {
+  const f = cameraMove(0, 1.5, p.heading);
+  const at = { x: p.x, y: p.y, z: p.z };
+  return {
+    rings: [],
+    spheres: [{ center: at, radius: 0.25 }],
+    arrows: [
+      { from: at, to: { x: p.x, y: p.y, z: p.z + 2 } },
+      { from: at, to: { x: p.x + f.x, y: p.y + f.y, z: p.z } },
+    ],
+  };
+}

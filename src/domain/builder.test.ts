@@ -9,6 +9,11 @@ import {
   nudge,
   outline,
   place,
+  pointNudge,
+  pointOutline,
+  pointPlace,
+  pointScroll,
+  readPoint,
   readShape,
   scroll,
   undo,
@@ -164,5 +169,32 @@ describe('fly (Sandbox freecam)', () => {
     const looked = fly(origin, { x: 88, y: 0, z: 0 }, { ...still, lookY: -1, lookX: 1 });
     expect(looked.rot.x).toBe(90);
     expect(looked.rot.z).toBe(-5);
+  });
+});
+
+describe('points', () => {
+  const p = { x: 10, y: 20, z: 30, heading: 0 };
+
+  it('reads the point fields of a spawn point record', () => {
+    expect(readPoint({ label: 'LSIA', x: 1, y: 2, z: 3, heading: 90, enabled: true })).toEqual({
+      x: 1,
+      y: 2,
+      z: 3,
+      heading: 90,
+    });
+    expect(readPoint({ x: 1 })).toBeNull();
+  });
+
+  it('turns, raises, nudges and places', () => {
+    expect(pointScroll(p, -1, none).heading).toBe(355);
+    expect(pointScroll(p, 1, { ...none, alt: true }).z).toBeCloseTo(30.2);
+    expect(pointNudge(p, 0, 1, 90, false).x).toBeCloseTo(9.95);
+    expect(pointPlace(p, { x: 1, y: 2, z: 3 })).toEqual({ x: 1, y: 2, z: 3, heading: 0 });
+  });
+
+  it('points its arrow the way it faces', () => {
+    const arrow = pointOutline({ ...p, heading: 90 }).arrows[1]!;
+    expect(arrow.to.x).toBeCloseTo(8.5);
+    expect(arrow.to.y).toBeCloseTo(20);
   });
 });
