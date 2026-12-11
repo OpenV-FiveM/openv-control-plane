@@ -28,6 +28,22 @@ const results = [
     });
   }),
 
+  // Roles: the kernel acts with the player's own permissions, as with the role / perm console commands.
+  Rpc.register(CONTROL_PLANE_RPCS.roles, (_input, ctx) => Permissions.edit.roles(ctx.source)),
+  Rpc.register(CONTROL_PLANE_RPCS.access, ({ target }, ctx) => Permissions.edit.account(ctx.source, target)),
+  Rpc.register(CONTROL_PLANE_RPCS.permCheck, ({ accountId, node }, ctx) =>
+    Permissions.edit.explain(ctx.source, accountId, node),
+  ),
+  Rpc.register(CONTROL_PLANE_RPCS.roleSet, ({ accountId, role, member }, ctx) =>
+    Permissions.edit.setRole(ctx.source, accountId, role, member, ctx.correlationId),
+  ),
+  Rpc.register(CONTROL_PLANE_RPCS.permGrant, (request, ctx) =>
+    Permissions.edit.grant(ctx.source, request, ctx.correlationId),
+  ),
+  Rpc.register(CONTROL_PLANE_RPCS.permRevoke, ({ accountId, pattern, reason }, ctx) =>
+    Permissions.edit.revoke(ctx.source, accountId, pattern, reason, ctx.correlationId),
+  ),
+
   // Config: the kernel acts with the player's own permissions on every call.
   Rpc.register(CONTROL_PLANE_RPCS.configNamespaces, (_input, ctx) => Config.edit.namespaces(ctx.source)),
   Rpc.register(CONTROL_PLANE_RPCS.configRecord, async ({ namespace, key }, ctx) => {

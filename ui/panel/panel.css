@@ -693,3 +693,74 @@
   font-family: ui-monospace, Consolas, monospace;
   font-size: var(--ov-text-sm);
 }
+
+/* Roles */
+.cp-roles,
+.cp-roles__ref {
+  font-size: var(--ov-text-md);
+}
+.cp-roles {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ov-space-4);
+  overflow-y: auto;
+}
+.cp-roles__who {
+  display: flex;
+  align-items: baseline;
+  gap: var(--ov-space-3);
+}
+.cp-roles__block {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ov-space-2);
+}
+.cp-roles__list {
+  display: flex;
+  flex-direction: column;
+}
+.cp-roles__row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ov-space-3);
+  padding: var(--ov-space-1) 0;
+}
+.cp-roles__override {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ov-space-1);
+  padding-bottom: var(--ov-space-2);
+  border-bottom: var(--ov-hairline) solid var(--ov-line);
+}
+.cp-roles__grant {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ov-space-2);
+  padding-top: var(--ov-space-2);
+}
+.cp-roles__grant > button {
+  align-self: flex-start;
+}
+.cp-roles__ref {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ov-space-1);
+  padding: var(--ov-space-3) 0;
+  border-bottom: var(--ov-hairline) solid var(--ov-line);
+}
+.cp-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--ov-space-1);
+}
+.cp-chip {
+  padding: 0.0625rem var(--ov-space-2);
+  border: var(--ov-hairline) solid var(--ov-line);
+  font-family: ui-monospace, Consolas, monospace;
+  font-size: var(--ov-text-sm);
+}
+.cp-chip--deny {
+  border-color: var(--ov-danger-line);
+  color: var(--ov-danger);
+}

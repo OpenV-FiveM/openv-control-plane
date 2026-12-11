@@ -12,14 +12,20 @@ import {
 // Sandbox's `admin_menu` (Home) opens the panel; the server decides which sections the player sees.
 let view: UiView | null = null;
 
-// Page request name → RPC. Each config RPC already answers a Result; the server checks the payload and the node.
-const CONFIG_CALLS = new Map<string, (typeof CONTROL_PLANE_RPCS)[keyof typeof CONTROL_PLANE_RPCS]>([
+// Page request name → RPC. Each of these RPCs already answers a Result; the server checks the payload and the node.
+const CALLS = new Map<string, (typeof CONTROL_PLANE_RPCS)[keyof typeof CONTROL_PLANE_RPCS]>([
   ['configNamespaces', CONTROL_PLANE_RPCS.configNamespaces],
   ['configRecord', CONTROL_PLANE_RPCS.configRecord],
   ['configDraft', CONTROL_PLANE_RPCS.configDraft],
   ['configPublish', CONTROL_PLANE_RPCS.configPublish],
   ['configRollback', CONTROL_PLANE_RPCS.configRollback],
   ['configDiscard', CONTROL_PLANE_RPCS.configDiscard],
+  ['roles', CONTROL_PLANE_RPCS.roles],
+  ['access', CONTROL_PLANE_RPCS.access],
+  ['permCheck', CONTROL_PLANE_RPCS.permCheck],
+  ['roleSet', CONTROL_PLANE_RPCS.roleSet],
+  ['permGrant', CONTROL_PLANE_RPCS.permGrant],
+  ['permRevoke', CONTROL_PLANE_RPCS.permRevoke],
 ]);
 
 // The zone builder: the page's own draft, drawn and edited in the world; nothing here reaches the server.
@@ -44,7 +50,7 @@ async function answer(name: string, payload: unknown): Promise<unknown> {
     const report = await Rpc.call(CONTROL_PLANE_RPCS.doctor, null);
     return report.ok ? { ok: true, value: report.data } : { ok: false, reason: report.error };
   }
-  const def = CONFIG_CALLS.get(name);
+  const def = CALLS.get(name);
   if (!def) return null;
   const result = await Rpc.call(def, payload as never);
   return result.ok ? result.data : { ok: false, reason: result.error };

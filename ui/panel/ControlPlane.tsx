@@ -1,11 +1,12 @@
 import type { ControlPlaneSection, EditableNamespace } from '@openv/contracts';
 import { CONTROL_PLANE_SECTIONS } from '@openv/contracts';
 import type { ModuleViewProps } from '@openv/ui-kit';
-import { Activity, SlidersHorizontal, Users, X } from 'lucide-react';
+import { Activity, ShieldCheck, SlidersHorizontal, Users, X } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
 import { Config } from './Config.tsx';
 import { Doctor } from './Doctor.tsx';
 import { Players } from './Players.tsx';
+import { Roles } from './Roles.tsx';
 import './panel.css';
 
 export interface PanelProps {
@@ -13,7 +14,7 @@ export interface PanelProps {
   viewer: string;
 }
 
-const ICONS = { doctor: Activity, players: Users, config: SlidersHorizontal } as const;
+const ICONS = { doctor: Activity, players: Users, roles: ShieldCheck, config: SlidersHorizontal } as const;
 type Answer<T> = { ok: true; value: T } | { ok: false; reason: string; message?: string };
 
 /** The Control Plane shell (docs/03 §B.5): only the sections the server said this player may see. */
@@ -91,6 +92,7 @@ export function ControlPlane({ props, request, onMessage, close }: ModuleViewPro
       )}
       {section === 'doctor' && <Doctor request={request} />}
       {section === 'players' && <Players request={request} />}
+      {section === 'roles' && <Roles request={request} />}
       {section === 'config' && (
         <Config
           request={request}
