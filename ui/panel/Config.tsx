@@ -4,9 +4,13 @@ import { ChevronRight, Plus, Search } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { blank, describe, labelOf } from '../../src/domain/schemaForm.ts';
 import { SchemaForm } from './SchemaForm.tsx';
+import { ZoneBuilder } from './ZoneBuilder.tsx';
 
 type Answer<T> = { ok: true; value: T } | { ok: false; reason: string; message?: string };
 type Request = ModuleViewProps['request'];
+
+/** Namespaces whose entries can be drawn in the world (docs/03 §B.4). */
+const BUILDERS = new Set(['spatial.zones']);
 
 interface HistoryEntry {
   version: number;
@@ -45,7 +49,8 @@ const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
 const failure = (a: Answer<unknown>) =>
   a.ok ? '' : a.message ? `${a.reason.replaceAll('_', ' ')}: ${a.message}` : a.reason.replaceAll('_', ' ');
 const nameOf = (ns: EditableNamespace) => ns.info?.label ?? ns.namespace;
-const single = (ns: EditableNamespace) => ns.keys.length === 1;
+// One built-in entry (a settings area) opens straight away; areas of named entries (zones) always list them.
+const single = (ns: EditableNamespace) => ns.keys.length === 1 && ns.keys[0]!.hasDefault;
 
 async function ask<T>(request: Request, name: string, payload?: unknown): Promise<Answer<T>> {
   const answer = await request<Answer<T>>(name, payload);
@@ -251,6 +256,9 @@ export interface ConfigProps {
   /** The area picked in the sidebar (null: every area); `onArea` tells the sidebar where Config went. */
   area: string | null;
   onArea: (namespace: string | null) => void;
+  onMessage: ModuleViewProps['onMessage'];
+  /** Tells the shell to step aside while the in-world builder is open. */
+  onBuilding: (building: boolean) => void;
 }
 
 const placeOf = (namespaces: EditableNamespace[] | null, area: string | null): Place => {
@@ -262,7 +270,16 @@ const placeOf = (namespaces: EditableNamespace[] | null, area: string | null): P
 };
 const areaOf = (p: Place) => (p.level === 'areas' ? null : p.namespace);
 
-export function Config({ request, namespaces, loadError, reload, area, onArea }: ConfigProps) {
+export function Config({
+  request,
+  namespaces,
+  loadError,
+  reload,
+  area,
+  onArea,
+  onMessage,
+  onBuilding,
+}: ConfigProps) {
   const [place, setPlace] = useState<Place>(() => placeOf(namespaces, area));
   const [pending, setPending] = useState<Place | null>(null);
   const [record, setRecord] = useState<RecordView | null>(null);
@@ -273,6 +290,7 @@ export function Config({ request, namespaces, loadError, reload, area, onArea }:
   const [reason, setReason] = useState('');
   const [message, setMessage] = useState<{ tone: Tone; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
+  const [building, setBuilding] = useState(false);
 
   const ns =
     place.level === 'areas' ? null : (namespaces?.find((n) => n.namespace === place.namespace) ?? null);
@@ -291,6 +309,11 @@ export function Config({ request, namespaces, loadError, reload, area, onArea }:
   useEffect(() => {
     void loadRecord();
   }, [loadRecord]);
+
+  const build = (on: boolean) => {
+    setBuilding(on);
+    onBuilding(on);
+  };
 
   const enter = (to: Place) => {
     setMessage(null);
@@ -411,15 +434,45 @@ export function Config({ request, namespaces, loadError, reload, area, onArea }:
     !reason.trim() && 'write a reason',
   ].filter(Boolean) as string[];
 
+  const title = ns && single(ns) ? nameOf(ns) : labelOf(key ?? '');
+
+  if (building && record)
+    return (
+      <ZoneBuilder
+        request={request}
+        onMessage={onMessage}
+        value={value}
+        live={record.live}
+        title={title}
+        busy={busy}
+        dirty={dirty}
+        notice={message}
+        onChange={(next) => {
+          setValue(next);
+          setDirty(true);
+          setMessage(null);
+        }}
+        onSave={() =>
+          void act('configDraft', { value }, 'Draft saved. Publish it from the full form when ready.')
+        }
+        onDone={() => build(false)}
+      />
+    );
+
   return (
     <>
       <main className="cp__main">
         <header className="cp__header">
-          <div className="cp__title ov-display">{ns && single(ns) ? nameOf(ns) : labelOf(key ?? '')}</div>
+          <div className="cp__title ov-display">{title}</div>
           {record && (
-            <Button variant={raw ? 'selected' : 'default'} onClick={() => setRaw(!raw)}>
-              {raw ? 'Back to form' : 'Edit as JSON'}
-            </Button>
+            <div className="cp__header-actions">
+              {ns && BUILDERS.has(ns.namespace) && !raw && (
+                <Button onClick={() => build(true)}>Edit in world</Button>
+              )}
+              <Button variant={raw ? 'selected' : 'default'} onClick={() => setRaw(!raw)}>
+                {raw ? 'Back to form' : 'Edit as JSON'}
+              </Button>
+            </div>
           )}
         </header>
         {trail.length > 1 && <Crumbs trail={trail} go={go} />}

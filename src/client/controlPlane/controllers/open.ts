@@ -1,5 +1,6 @@
 import { CONTROL_PLANE_KEYBINDS, CONTROL_PLANE_RPCS, CONTROL_PLANE_VIEWS } from '@openv/contracts';
 import { Keybinds, Rpc, Ui, type UiView } from '@openv/sdk-client';
+import { builderWorld, convertShape, startBuilder, stopBuilder, updateBuilder } from '../managers/builder.ts';
 
 // Sandbox's `admin_menu` (Home) opens the panel; the server decides which sections the player sees.
 let view: UiView | null = null;
@@ -14,7 +15,19 @@ const CONFIG_CALLS = new Map<string, (typeof CONTROL_PLANE_RPCS)[keyof typeof CO
   ['configDiscard', CONTROL_PLANE_RPCS.configDiscard],
 ]);
 
+// The zone builder: the page's own draft, drawn and edited in the world; nothing here reaches the server.
+function builder(name: string, payload: unknown): unknown {
+  const p = (payload ?? {}) as { value?: unknown; live?: unknown; type?: unknown };
+  if (name === 'builderStart' && view) startBuilder(view, p.value, p.live);
+  else if (name === 'builderUpdate') updateBuilder(p.value);
+  else if (name === 'builderWorld') builderWorld(true);
+  else if (name === 'builderConvert') return convertShape(p.type);
+  else if (name === 'builderStop') stopBuilder();
+  return true;
+}
+
 async function answer(name: string, payload: unknown): Promise<unknown> {
+  if (name.startsWith('builder')) return builder(name, payload);
   if (name === 'doctor') {
     const report = await Rpc.call(CONTROL_PLANE_RPCS.doctor, null);
     return report.ok ? { ok: true, value: report.data } : { ok: false, reason: report.error };
@@ -39,6 +52,7 @@ async function open(): Promise<void> {
     {
       onRequest: answer,
       onClose: () => {
+        stopBuilder();
         view = null;
       },
     },
