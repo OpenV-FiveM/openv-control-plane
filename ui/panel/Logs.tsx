@@ -4,8 +4,6 @@ import {
   TELEMETRY_STREAM_LABELS,
   TELEMETRY_STREAMS,
   ULID_PATTERN,
-  sidecarToClientSchema,
-  liveEventSchema,
   type ActivityEvent,
   type LiveEvent,
   type TelemetryEventName,
@@ -15,6 +13,7 @@ import { Button, Select, type ModuleViewProps } from '@openv/ui-kit';
 import { Search, X } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { EventList, StreamFilters, eventLabel, type EventPage } from './EventList.tsx';
+import { useLive } from './live.ts';
 
 const LIVE_EVERY_MS = 3000;
 
@@ -43,10 +42,6 @@ const matches = (f: Filters, e: LiveEvent) =>
   (!f.correlationId || e.correlationId === f.correlationId) &&
   (!f.who || e.actor === f.who || e.subject === f.who);
 
-type Ticket =
-  | { ok: true; value: { url: string; ticket: string; topics: string[] } }
-  | { ok: false; reason: string };
-
 /** Every stored event, searchable, with a live view for watching what happens now (docs/reference/control-plane.md#logs). */
 export function Logs({ request }: Pick<ModuleViewProps, 'request'>) {
   const [filters, setFilters] = useState<Filters>(NONE);
@@ -60,7 +55,6 @@ export function Logs({ request }: Pick<ModuleViewProps, 'request'>) {
   const newest = useRef(0);
   // Live events have no stored id yet; they get negative ids on this screen only.
   const liveId = useRef(0);
-  const [mode, setMode] = useState<'socket' | 'polling' | null>(null);
   const filtersRef = useRef(filters);
   filtersRef.current = filters;
 
@@ -107,58 +101,22 @@ export function Logs({ request }: Pick<ModuleViewProps, 'request'>) {
     void load(null);
   }, [load]);
 
-  const loadRef = useRef(load);
-  loadRef.current = load;
-
-  // Watch live: pushed by the realtime sidecar when it runs (docs/06-realtime-sidecar.md), else checked every 3 s.
-  useEffect(() => {
-    if (!live) return setMode(null);
-    let closed = false;
-    let socket: WebSocket | null = null;
-    const fallback = () => {
-      if (closed) return;
-      setMode('polling');
-      void loadRef.current(null);
-    };
-    const start = async () => {
-      const ticket = await request<Ticket>('realtimeTicket');
-      if (closed) return;
-      if (!ticket?.ok || !ticket.value.topics.includes('telemetry')) return fallback();
-      try {
-        socket = new WebSocket(ticket.value.url);
-      } catch {
-        return fallback();
-      }
-      const ws = socket;
-      ws.onopen = () => ws.send(JSON.stringify({ type: 'auth', ticket: ticket.value.ticket }));
-      ws.onmessage = (e) => {
-        let raw: unknown;
-        try {
-          raw = JSON.parse(String(e.data));
-        } catch {
-          return;
-        }
-        const m = sidecarToClientSchema.safeParse(raw);
-        if (!m.success) return;
-        if (m.data.type === 'ready') return setMode('socket');
-        if (m.data.type !== 'message' || m.data.topic !== 'telemetry') return;
-        const event = liveEventSchema.safeParse(m.data.data);
-        if (!event.success || !matches(filtersRef.current, event.data)) return;
-        const id = --liveId.current;
-        setFresh(new Set([id]));
-        setEvents((list) => [{ ...event.data, id }, ...list].slice(0, 500));
-      };
-      ws.onclose = () => fallback();
-    };
-    void start();
-    return () => {
-      closed = true;
-      socket?.close(1000, 'stopped watching');
-    };
-  }, [live, request]);
+  // Watch live: pushed by the realtime sidecar when it runs (docs/reference/realtime.md), else checked every 3 s.
+  const mode = useLive(
+    request,
+    'telemetry',
+    live,
+    (event) => {
+      if (!matches(filtersRef.current, event)) return;
+      const id = --liveId.current;
+      setFresh(new Set([id]));
+      setEvents((list) => [{ ...event, id }, ...list].slice(0, 500));
+    },
+    () => void load(null),
+  );
 
   useEffect(() => {
-    if (!live || mode !== 'polling') return;
+    if (!live || mode !== 'fallback') return;
     const timer = setInterval(() => {
       const poll = async () => {
         const page = await ask({ before: null, after: newest.current });
@@ -196,7 +154,7 @@ export function Logs({ request }: Pick<ModuleViewProps, 'request'>) {
       <div className="cp__summary">
         Everything the server recorded, newest first. Times are UTC. Pick a line for its details.
         {mode === 'socket' && ' New events appear at the top as they happen.'}
-        {mode === 'polling' && ' New events appear at the top every few seconds.'}
+        {mode === 'fallback' && ' New events appear at the top every few seconds.'}
       </div>
       <StreamFilters stream={filters.stream} onStream={(stream) => set({ stream })} />
       <div className="cp-logs__bar">

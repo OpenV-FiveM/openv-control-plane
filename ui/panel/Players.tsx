@@ -1,7 +1,8 @@
 import type { PlayerRow, RoleView } from '@openv/contracts';
 import { Button, type ModuleViewProps } from '@openv/ui-kit';
 import { ArrowLeft, Search } from 'lucide-react';
-import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
+import { useLive } from './live.ts';
 import { PlayerAccess, type Answer as AccessAnswer } from './Access.tsx';
 import { PlayerActivity } from './PlayerActivity.tsx';
 import { PlayerOverview } from './PlayerOverview.tsx';
@@ -56,11 +57,28 @@ export function Players({ request, canManage }: Pick<ModuleViewProps, 'request'>
     setRows(answer.value);
   }, [request]);
 
+  // With the realtime sidecar, a join, leave or character change refreshes the list (at most once a second);
+  // without it, the list refreshes every 15 seconds.
+  const soon = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const live = useLive(request, 'sessions', true, () => {
+    soon.current ??= setTimeout(() => {
+      soon.current = null;
+      void load();
+    }, 1000);
+  });
+
   useEffect(() => {
     void load();
-    const timer = setInterval(() => void load(), REFRESH_MS);
-    return () => clearInterval(timer);
-  }, [load]);
+    const timer =
+      live === 'socket'
+        ? setInterval(() => setNow(Date.now()), 30_000)
+        : setInterval(() => void load(), REFRESH_MS);
+    return () => {
+      clearInterval(timer);
+      if (soon.current) clearTimeout(soon.current);
+      soon.current = null;
+    };
+  }, [load, live]);
 
   useEffect(() => {
     if (!canManage) return;

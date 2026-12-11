@@ -1,6 +1,7 @@
 import { DOCTOR_AREA_LABELS, DOCTOR_CHECK_INFO, type DoctorCheck, type DoctorReport } from '@openv/contracts';
 import { Button, type ModuleViewProps } from '@openv/ui-kit';
 import { useCallback, useEffect, useState } from 'react';
+import { useLive } from './live.ts';
 
 type Answer = { ok: true; value: DoctorReport } | { ok: false; reason: string };
 const ORDER = { FAIL: 0, WARN: 1, PASS: 2 } as const;
@@ -46,6 +47,9 @@ export function Doctor({ request }: Pick<ModuleViewProps, 'request'>) {
     void run();
   }, [run]);
 
+  // With the realtime sidecar, a new report arrives whenever a check changes (checked every 30 seconds).
+  const live = useLive(request, 'doctor', true, (next) => setReport(next));
+
   const checks = [...(report?.checks ?? [])].sort((a, b) => ORDER[a.status] - ORDER[b.status]);
   const current = checks.find((c) => c.id === selected) ?? null;
   const counts = { FAIL: 0, WARN: 0, PASS: 0 };
@@ -68,6 +72,7 @@ export function Doctor({ request }: Pick<ModuleViewProps, 'request'>) {
             {counts.PASS} good · {counts.WARN} to check · {counts.FAIL}{' '}
             {counts.FAIL === 1 ? 'problem' : 'problems'} · checked at{' '}
             {new Date(report.generatedAt).toLocaleTimeString()}
+            {live === 'socket' && ' · updates by itself when something changes'}
           </div>
         )}
         {error && <div className="cp__error">{error}</div>}
