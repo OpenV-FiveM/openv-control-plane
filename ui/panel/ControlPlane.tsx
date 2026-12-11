@@ -1,23 +1,26 @@
-import type { ControlPlaneSection, EditableNamespace } from '@openv/contracts';
+import type { ControlPlaneAction, ControlPlaneSection, EditableNamespace } from '@openv/contracts';
 import { CONTROL_PLANE_SECTIONS, KERNEL_CONFIG_NAMESPACES } from '@openv/contracts';
 import type { ModuleViewProps } from '@openv/ui-kit';
-import { Activity, ScrollText, ShieldCheck, SlidersHorizontal, Users, X } from 'lucide-react';
+import { Activity, Banknote, ScrollText, ShieldCheck, SlidersHorizontal, Users, X } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
 import { Config } from './Config.tsx';
 import { Doctor } from './Doctor.tsx';
 import { Logs } from './Logs.tsx';
+import { Money } from './Money.tsx';
 import { Players } from './Players.tsx';
 import { Roles } from './Roles.tsx';
 import './panel.css';
 
 export interface PanelProps {
   sections: ControlPlaneSection[];
+  actions: ControlPlaneAction[];
   viewer: string;
 }
 
 const ICONS = {
   doctor: Activity,
   players: Users,
+  money: Banknote,
   logs: ScrollText,
   roles: ShieldCheck,
   config: SlidersHorizontal,
@@ -99,6 +102,13 @@ export function ControlPlane({ props, request, onMessage, close }: ModuleViewPro
       )}
       {section === 'doctor' && <Doctor request={request} />}
       {section === 'logs' && <Logs request={request} />}
+      {section === 'money' && (
+        <Money
+          request={request}
+          canAdjust={props.actions.includes('moneyAdjust')}
+          canUndo={props.actions.includes('moneyUndo')}
+        />
+      )}
       {section === 'players' && <Players request={request} canManage={props.sections.includes('roles')} />}
       {section === 'roles' && (
         <Roles

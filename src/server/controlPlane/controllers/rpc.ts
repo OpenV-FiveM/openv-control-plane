@@ -1,4 +1,10 @@
-import { CONTROL_PLANE_RPCS, CONTROL_PLANE_SECTIONS, type ControlPlaneSection } from '@openv/contracts';
+import {
+  CONTROL_PLANE_RPCS,
+  CONTROL_PLANE_SECTIONS,
+  type ControlPlaneSection,
+  CONTROL_PLANE_ACTIONS,
+  type ControlPlaneAction,
+} from '@openv/contracts';
 import {
   Characters,
   Config,
@@ -25,7 +31,11 @@ const results = [
         : await mayEditConfig(ctx.source);
       if (shown) sections.push(id as ControlPlaneSection);
     }
-    return { sections, viewer: GetPlayerName(String(ctx.source)) ?? '' };
+    const actions: ControlPlaneAction[] = [];
+    for (const [id, node] of Object.entries(CONTROL_PLANE_ACTIONS)) {
+      if (await Permissions.has(ctx.source, node)) actions.push(id as ControlPlaneAction);
+    }
+    return { sections, actions, viewer: GetPlayerName(String(ctx.source)) ?? '' };
   }),
   Rpc.register(CONTROL_PLANE_RPCS.doctor, () => Diagnostics.doctor()),
   Rpc.register(CONTROL_PLANE_RPCS.sessions, () => {
@@ -40,6 +50,10 @@ const results = [
   Rpc.register(CONTROL_PLANE_RPCS.characters, ({ accountId }) => Characters.ofAccount(accountId)),
 
   Rpc.register(CONTROL_PLANE_RPCS.treasuries, (_input, ctx) => Ledger.treasuries(ctx.source)),
+  Rpc.register(CONTROL_PLANE_RPCS.moneyAccounts, (query, ctx) => Ledger.explore(ctx.source, query)),
+  Rpc.register(CONTROL_PLANE_RPCS.moneyStatement, (query, ctx) => Ledger.statement(ctx.source, query)),
+  Rpc.register(CONTROL_PLANE_RPCS.moneyAdjust, (request, ctx) => Ledger.adjust(ctx.source, request)),
+  Rpc.register(CONTROL_PLANE_RPCS.moneyUndo, (request, ctx) => Ledger.undo(ctx.source, request)),
   Rpc.register(CONTROL_PLANE_RPCS.events, (query, ctx) => Telemetry.search(ctx.source, query)),
   Rpc.register(CONTROL_PLANE_RPCS.activity, (query, ctx) => Telemetry.ofAccount(ctx.source, query)),
 

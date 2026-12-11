@@ -1067,3 +1067,66 @@
 .cp-logs__actions {
   margin-right: var(--ov-space-6, 2.5rem);
 }
+.cp-table--money .cp-table__head,
+.cp-table--money .cp-table__row {
+  grid-template-columns: 5rem 1fr 12rem 9rem;
+}
+.cp-money__line {
+  display: grid;
+  grid-template-columns: 9.5rem 1fr 7rem 7rem;
+  gap: var(--ov-space-3);
+  align-items: center;
+  width: 100%;
+  padding: var(--ov-space-2);
+  background: none;
+  border: none;
+  border-bottom: var(--ov-hairline) solid var(--ov-line);
+  color: var(--ov-text);
+  font: inherit;
+  font-size: var(--ov-text-md);
+  text-align: left;
+  cursor: pointer;
+}
+.cp-money__line:hover {
+  background: var(--ov-surface-2);
+}
+.cp-money__amount {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  color: var(--ov-success);
+}
+.cp-money__amount--out {
+  color: var(--ov-danger);
+}
+.cp-money__after {
+  text-align: right;
+  color: var(--ov-text-muted);
+  font-variant-numeric: tabular-nums;
+}
+.cp-money__balance {
+  font-size: 2rem;
+  margin-bottom: var(--ov-space-3);
+}
+.cp-money__form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ov-space-2);
+  margin-top: var(--ov-space-3);
+}
+.cp-money__tag {
+  margin-left: var(--ov-space-2);
+}
+.cp-link {
+  background: none;
+  border: none;
+  padding: 0;
+  color: inherit;
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}
+.cp-money__actions {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ov-space-2);
+}

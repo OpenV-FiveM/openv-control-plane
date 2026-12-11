@@ -24,6 +24,10 @@ const CALLS = new Map<string, (typeof CONTROL_PLANE_RPCS)[keyof typeof CONTROL_P
   ['characters', CONTROL_PLANE_RPCS.characters],
   ['activity', CONTROL_PLANE_RPCS.activity],
   ['events', CONTROL_PLANE_RPCS.events],
+  ['moneyAccounts', CONTROL_PLANE_RPCS.moneyAccounts],
+  ['moneyStatement', CONTROL_PLANE_RPCS.moneyStatement],
+  ['moneyAdjust', CONTROL_PLANE_RPCS.moneyAdjust],
+  ['moneyUndo', CONTROL_PLANE_RPCS.moneyUndo],
   ['treasuries', CONTROL_PLANE_RPCS.treasuries],
   ['access', CONTROL_PLANE_RPCS.access],
   ['permCheck', CONTROL_PLANE_RPCS.permCheck],
@@ -65,12 +69,12 @@ async function open(): Promise<void> {
   const result = await Rpc.call(CONTROL_PLANE_RPCS.sections, null);
   if (!result.ok)
     return void Ui.notify({ type: 'error', message: `Control Plane unavailable (${result.error})` });
-  const { sections, viewer } = result.data;
+  const { sections, actions, viewer } = result.data;
   if (sections.length === 0)
     return void Ui.notify({ type: 'error', message: 'You have no access to the Control Plane' });
   view = Ui.open(
     CONTROL_PLANE_VIEWS.panel,
-    { sections, viewer },
+    { sections, actions, viewer },
     {
       onRequest: answer,
       onClose: () => {
