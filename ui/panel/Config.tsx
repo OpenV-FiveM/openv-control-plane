@@ -28,6 +28,7 @@ type Request = ModuleViewProps['request'];
 const BUILDERS = new Map<string, BuilderKind>([
   ['spatial.zones', 'zone'],
   ['characters.spawnPoints', 'point'],
+  ['player.selectSpots', 'point'],
 ]);
 
 interface HistoryEntry {
